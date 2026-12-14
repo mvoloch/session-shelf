@@ -11,6 +11,7 @@ from shelf import UNKNOWN, fold, select
 
 def preview(path):
     source = ident = cwd = title = ""
+    last = ""
     before = path.stat()
     identities = set()
     with path.open(encoding="utf-8-sig") as stream:
@@ -40,8 +41,10 @@ def preview(path):
             if isinstance(content, list):
                 content = " ".join(item.get("text", "") for item in content
                                    if item.get("type") in ("input_text", "text"))
-            if not title and content and not content.lstrip().startswith(("<", "# AGENTS.md")):
-                title = " ".join(content.split())[:100]
+            if content and not content.lstrip().startswith(("<", "# AGENTS.md")):
+                last = " ".join(content.split())[:360]
+                if not title:
+                    title = last[:100]
     after = path.stat()
     if (before.st_ino,before.st_size,before.st_mtime_ns)!=(after.st_ino,after.st_size,after.st_mtime_ns):
         raise ValueError("Arquivo em alteração. Tente novamente.")
@@ -54,7 +57,7 @@ def preview(path):
         raise ValueError("O identificador no nome do arquivo diverge da conversa.")
     project = (cwd or "").replace("\\", "/").rstrip("/").split("/")[-1] or UNKNOWN
     date = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat()
-    return dict(source=source, id=ident, project=project, title=title or ident, date=date)
+    return dict(source=source, id=ident, project=project, title=title or ident, date=date, last=last)
 
 
 def main():

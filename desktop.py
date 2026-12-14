@@ -5,6 +5,8 @@ import sys
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 import cleanup
+import growth
+import resume_view
 import native
 import projects
 import review
@@ -44,9 +46,11 @@ def gui(test=False):
         tabs.add(f,text='  '+name+'  ')
         return f
     page=tab('Conversas e cofre')
+    resume_update,resume_tree=resume_view.panel(tab('Onde parei'))
     org=tab('Projetos')
     review_tab=tab('Revisar arquivos')
     care=tab('Limpeza')
+    growth.panel(tab('Uso do espaço'),Path.home()/'.session-shelf'/'growth',manual=True)
     status=tk.StringVar(value='Exemplo fictício. Abra um catálogo ou transcrições de uma única conta.')
     ttk.Label(root,textvariable=status,padding=10).pack(side='bottom',fill='x')
     def button(parent,name,fn):
@@ -77,6 +81,7 @@ def gui(test=False):
     ttk.Checkbutton(search,text='Última por projeto',variable=latest).pack(side='left')
     t=grid(page,[('Data',150),('Origem',115),('Projeto',200),('Assunto',520)])
     rows=catalog(Path(__file__).with_name('example.jsonl'))
+    resume_update([dict(row,running=False) for row in rows])
     def refresh(*args):
         t.delete(*t.get_children())
         for row in filtered(rows,query.get(),latest.get()):
@@ -102,6 +107,7 @@ def gui(test=False):
             if not records:
                 return
         rows[:]=records
+        resume_update([dict(row,running=False) for row in rows])
         query.set('')
         status.set(f'{len(rows)} registros locais. O cofre guarda arquivos inteiros selecionados na operação.')
     def archive(save):
@@ -204,7 +210,7 @@ def gui(test=False):
     button(start,'Medir caches locais',enable)
     if test:
         root.update()
-        assert t.get_children() and len(tabs.tabs())==4
+        assert t.get_children() and len(tabs.tabs())==6
         root.destroy()
         return
     root.mainloop()

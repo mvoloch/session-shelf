@@ -24,3 +24,6 @@
 !test_desktop.py
 !SECURITY.md
 !CONTRIBUTING.md
+!growth.py
+!test_growth.py
+!resume_view.py

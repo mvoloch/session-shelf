@@ -1,5 +1,11 @@
 # Session Shelf
 
+**Onde parei** shows recent work by project and source without manual pins. Search includes the last available request. Catalogs can optionally supply a string `parent` containing a session ID from the same source and a short string `last`. The previous conversation button follows unambiguous links only. Use one account per catalog. Imported data never asserts live activity. No changes are made to provider sidebars.
+
+Preview 3 adds local disk change tracking. In **Uso do espaço**, choose **Medir pasta** twice for the same folder at different times. Compare matching files or folder totals. Each scan records paths for files of at least 1 MiB, logical sizes, folder totals and disk free space. The last 48 snapshots are private in the user's .session-shelf/growth directory. Do not share them. No scheduler is installed. Scanning a large directory may take a while.
+
+An entry may appear or disappear because of a rename, a size threshold or an access error. Missing entries are never counted as verified deletions. The display limits results to 500 per filter. Logical growth includes hard links and can differ from physical storage consumption. Directory changes do not identify the process responsible.
+
 Preview 2 checks every line of native session files before showing a title. It reports mixed conversation IDs, mismatched UUID filenames, missing readable user turns and files changed during the scan. Catalog imports remain metadata only. Successful inspection does not prove full recovery. Scanning a large selection can take time.
 
 Local preview for Windows 11, tested with Python and Tk. No release license has been selected. This source archive contains fictional examples only.

@@ -2,3 +2,4 @@
 {"date":"2026-01-02","source":"T3","id":"import:codex:00000000-0000-4000-8000-000000000001","project":"Garden","title":"Irrigação"}
 {"date":"2026-01-01","source":"Claude","id":"demo-b","project":"Garden","title":"Seeds"}
 {"date":"2026-01-01","source":"Claude","id":"demo-c","project":"Library","title":"Books"}
+{"date":"2026-01-05","source":"Claude","id":"demo-d","project":"Garden","title":"Planting calendar","parent":"demo-b","last":"When should I plant the herbs?"}
