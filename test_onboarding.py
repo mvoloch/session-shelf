@@ -18,6 +18,52 @@ except ImportError:
 @unittest.skipUnless(sync_playwright and Path('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe').exists(),
                      'Requires Windows Edge and Playwright')
 class OnboardingTest(unittest.TestCase):
+    def test_first_connection(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(patch.object(Path, 'home', return_value=root))
+        self.enterContext(patch.object(discovery, 'STATE', root/'discovery'))
+        self.enterContext(patch.object(jobs, 'ROOT', root/'jobs'))
+        src = dict(id='t3', tool='T3', profile='Default', status='detected',
+                   path=str(root), capability='inventory')
+        (root/'environment-id').write_text('demo')
+        self.enterContext(patch('discovery.device', return_value=dict(
+            id='a'*32, name='local', system='Windows', fallback=False)))
+        self.enterContext(patch('sources.discover', return_value=([src], [])))
+        self.enterContext(patch('volumes.discover', return_value=([], [])))
+        self.enterContext(patch('connectors.protocol', return_value=False))
+        self.enterContext(patch('t3library.bindings', return_value={}))
+        read = self.enterContext(patch('t3library.records', return_value=[
+            dict(kind='t3', source='T3', title='Old decision', id='t', project='Garden',
+                 date='2024-01-01T00:00:00Z', last_activity='2024-01-01T00:00:00Z')]))
+        bridge = shell_app.Bridge(None)
+        pw = self.enterContext(sync_playwright())
+        browser = pw.chromium.launch(channel='msedge', headless=True)
+        self.addCleanup(browser.close)
+        page = browser.new_page(viewport={'width':990,'height':720})
+        page.set_default_timeout(4000)
+        page.expose_function('desktopCall', bridge.call)
+        page.set_content(shell_app.page())
+        page.evaluate("window.pywebview={api:{call:window.desktopCall}};window.dispatchEvent(new Event('pywebviewready'))")
+        page.wait_for_function("window.ready && !busy")
+        def click(action):
+            page.locator('[data-action="'+action+'"]').first.click()
+            page.wait_for_function('!busy')
+        click('try-examples')
+        for action in ['quick-options','connector-open','cleanup','ops','quick-open']:
+            self.assertFalse(bridge.call(action, {})['ok'])
+        click('exit-examples')
+        click('pick-apps')
+        self.assertFalse(page.locator('[data-quick]').is_checked())
+        click('open-apps')
+        self.assertIn('Choose', page.locator('#quickError').inner_text())
+        read.assert_not_called()
+        self.assertFalse((discovery.STATE/'plan.json').exists())
+        page.locator('[data-quick]').check()
+        click('open-apps')
+        self.assertIn('Old decision', page.locator('body').inner_text())
+        self.assertFalse(bridge.call('try-examples', {})['ok'])
+        self.assertFalse((root/'jobs').exists())
+
     def test_setup(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.enterContext(patch.object(Path, 'home', return_value=root))
@@ -41,26 +87,27 @@ class OnboardingTest(unittest.TestCase):
             page.wait_for_function("window.ready && !busy")
             def click(action):
                 page.locator('[data-action="'+action+'"]').first.click()
-            self.assertEqual(page.locator('nav [data-action=nav][title]').count(),12)
+            self.assertEqual(page.locator('nav [data-action=nav][title]').count(),5)
             self.assertTrue(page.evaluate("Object.keys(names).every(k=>pageHelp(k).length===3)"))
             click('page-help')
             page.get_by_text('How to use it',exact=True).wait_for()
             page.get_by_text('What to expect',exact=True).wait_for()
             click('close')
-            self.assertEqual(page.locator('.goalCard').count(),6)
-            for key,target in [('find','sessions'),('group','projects'),('tidy','sessions'),('space','care'),('protect','vault'),('auto','activity')]:
-                page.locator('.goalCard[data-v="'+key+'"]').click()
-                page.wait_for_function("!busy && page==='"+target+"' && !!$('goalHint')")
-                self.assertTrue(page.evaluate("$('content').scrollWidth<=$('content').clientWidth && !modal.open"))
-                if key=='find':
-                    self.assertTrue(page.evaluate("document.activeElement===q && filter==='History'"))
-                if key=='tidy':
-                    page.locator('#goalHint [data-action=original-pilot]').click()
-                    page.get_by_text('Try archiving without risking your chats',exact=True).wait_for()
-                    click('close')
-                click('dismiss-goal')
-                page.locator('nav [data-v="home"]').click()
-            page.locator('nav [data-v="discovery"]').click()
+            self.assertTrue(page.is_visible('[data-action=pick-apps]'))
+            self.assertFalse(page.locator('.goalCard').count())
+            click('try-examples')
+            page.wait_for_function('db.tour && !busy')
+            self.assertFalse(page.locator('nav [data-v="care"]').count())
+            click('tour-search')
+            page.get_by_text('Plan the release checklist',exact=True).first.click()
+            page.get_by_text('Preview only',exact=True).wait_for()
+            self.assertFalse(page.locator('dialog [data-action=read]').count())
+            click('close')
+            click('exit-examples')
+            page.wait_for_function('!db.tour && !busy && !db.rows.length')
+            page.locator('nav [data-v="settings"]').click()
+            page.locator('.advanced summary').click()
+            page.locator('#content [data-v="discovery"]').click()
             if width!=860:
                 page.locator('[data-bucket=device]').check()
             for i in range(1,6):
@@ -78,7 +125,8 @@ class OnboardingTest(unittest.TestCase):
             self.assertFalse(errors)
             self.assertEqual(discovery.load(discovery.STATE/'plan.json')['setup']['preferences']['hour'],11)
             self.assertFalse(jobs.ROOT.exists())
-            page.locator('nav [data-v="connectors"]').click()
+            page.locator('nav [data-v="settings"]').click()
+            page.locator('#content [data-v="connectors"]').first.click()
             page.locator('h1',has_text="Connectors").wait_for()
             import json
             from test_chat_export import conversation
@@ -86,7 +134,7 @@ class OnboardingTest(unittest.TestCase):
             file.write_text(json.dumps([dict(conversation(),is_archived=False)]))
             with patch.object(bridge._service,'choose',return_value=[file]):
                 click('library-export')
-                page.locator('h1',has_text="Sessions").wait_for()
+                page.locator('h1',has_text="Conversations").wait_for()
                 page.get_by_text('Synthetic chat',exact=True).first.click()
                 click('read')
                 page.locator('#text',has_text='Answer').wait_for()
@@ -107,7 +155,22 @@ class OnboardingTest(unittest.TestCase):
                 page.locator('#noteError',has_text='credentials').wait_for()
                 self.assertFalse(page.locator('#draftText').count())
                 click('close')
-            page.locator('nav [data-v="connectors"]').click()
+            page.locator('nav [data-v="home"]').click()
+            self.assertEqual(page.locator('.goalCard').count(),6)
+            for key,target in [('find','sessions'),('group','projects'),('tidy','sessions'),('space','care'),('protect','vault'),('auto','activity')]:
+                page.locator('.goalCard[data-v="'+key+'"]').click()
+                page.wait_for_function("!busy && page==='"+target+"' && !!$('goalHint')")
+                self.assertTrue(page.evaluate("$('content').scrollWidth<=$('content').clientWidth && !modal.open"))
+                if key=='find':
+                    self.assertTrue(page.evaluate("document.activeElement===q && filter==='History'"))
+                if key=='tidy':
+                    page.locator('#goalHint [data-action=original-pilot]').click()
+                    page.get_by_text('Try archiving without risking your chats',exact=True).wait_for()
+                    click('close')
+                click('dismiss-goal')
+                page.locator('nav [data-v="home"]').click()
+            page.locator('nav [data-v="settings"]').click()
+            page.locator('#content [data-v="connectors"]').first.click()
             click('library-close')
             page.wait_for_function('db.demo && !busy')
             self.assertFalse(errors)
@@ -121,6 +184,7 @@ class OnboardingTest(unittest.TestCase):
                   set(await api("connector-open",{ids:["here"],limit:50}));
                   reset("sessions"); draw();
                 }""")
+                click('sidebars')
                 click('sidebar-info')
                 click('sidebar-toggle')
                 page.wait_for_function("db.sidebar.enabled && active.length===0")
@@ -129,10 +193,12 @@ class OnboardingTest(unittest.TestCase):
                 old['running']=True
                 click('refresh')
                 page.wait_for_function("active.length===1 && !busy")
+                click('sidebars')
                 click('sidebar-info')
                 click('sidebar-toggle')
                 page.wait_for_function("!db.sidebar.enabled && !busy")
-                page.locator('nav [data-v="connectors"]').click()
+                page.locator('nav [data-v="settings"]').click()
+                page.locator('#content [data-v="connectors"]').first.click()
                 click('library-close')
                 page.wait_for_function('db.demo && !busy')
             self.assertFalse(errors)
@@ -143,6 +209,7 @@ class OnboardingTest(unittest.TestCase):
                  patch('originals.codex_sidebar.scan',return_value=[dict(id='x',title='<b>demo</b>',activity=1)]), \
                  patch('originals.codex_sidebar.change') as change:
                 page.locator('nav [data-v="sessions"]').click()
+                click('sidebars')
                 click('original-skip')
                 click('original-pilot')
                 click('original-practice')

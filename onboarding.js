@@ -136,7 +136,7 @@ function setupView() {
     '<div class="between discoveryActions"><div class="flex">' +
     (stage
       ? btn("stage", "Back", stage - 1)
-      : btn("nav", "Explore samples", "home")) +
+      : btn("nav", "Home", "home")) +
     "</div>" +
     next +
     "</div>";
@@ -154,7 +154,7 @@ function setupView() {
       "Step " + (stage + 1) + " of 6 · " + intro[stage],
       (setup.preferences || Object.keys(plan.devices).length
         ? btn("setup-reset", "Reset plan")
-        : "") + btn("nav", "Overview", "home"),
+        : "") + btn("nav", "Home", "home"),
     ) +
     '<div class="setupSteps">' +
     stages

@@ -1,23 +1,23 @@
 # Session Shelf
 
-**Start on Overview.** Choose a goal to see the next step. Opening a goal does not run a cleanup, start a backup or schedule a job. Sample conversations are fictional. Disk and backup actions still use real files. [Try the six tasks](PILOT21.md).
+**Find your AI conversations.** Open Session Shelf 22 and choose **Connect my apps** or **Try with examples**. Only checked profiles are read. The tour is isolated from real data and maintenance tools. [First visit pilot](PILOT22.md).
 
-[Optional original sidebars](PILOT21.md) · Windows pilot for disposable profiles only. Off by default. Confirming an archive changes the selected app.
+[Optional original sidebars](PILOT22.md) · Windows pilot for disposable profiles only. Off by default. Confirming an archive changes the selected app.
 
-**First visit? [Start the guided tour](START-HERE.md).** Follow [Preview 21 setup](PREVIEW21.md) to install the standalone Windows 11 build. The tour is isolated from real conversations.
+**First visit? [Start the guided tour](START-HERE.md).** Follow [Preview 22 setup](PREVIEW22.md) to install the standalone Windows 11 build. The tour is isolated from real conversations.
 
-Use [Automatic sidebar](PREVIEW21.md#automatic-sidebar) to preview a reversible recent view. See [Update and removal](LIFECYCLE.md) for the Windows installer.
+Use [Automatic sidebar](PREVIEW22.md#automatic-sidebar) to preview a reversible recent view. See [Update and removal](LIFECYCLE.md) for the Windows installer.
 
 [Prototype acceptance plan](PROTOTYPE.md) covers proposed workflows, safety checks and release criteria.
 
-Find a conversation, follow a topic across tools and see what is taking up disk space. Start with the [Preview 13 pilot guide](PILOT.md) for assessment, organization, protection, recovery and job history. Preview 7 introduced [Discovery](DISCOVERY.md) for Windows and Linux storage and AI tool metadata. Use **Setup → Profiles** and **Connectors** for local T3, Claude and Codex sessions. Open an extracted ChatGPT export from **Connectors**. See the [support matrix](PREVIEW21.md#connectors) before attempting a resume.
+Find a conversation, follow a topic across tools and see what is taking up disk space. Start with the [Preview 13 pilot guide](PILOT.md) for assessment, organization, protection, recovery and job history. Preview 7 introduced [Discovery](DISCOVERY.md) for Windows and Linux storage and AI tool metadata. Use **Setup → Profiles** and **Connectors** for local T3, Claude and Codex sessions. Open an extracted ChatGPT export from **Connectors**. See the [support matrix](PREVIEW22.md#connectors) before attempting a resume.
 
 ## Windows quick start for the earlier Preview 6 package
 
 1. Extract the entire Windows ZIP into a new folder. Keep the _internal folder next to SessionShelf.exe. This unsigned preview requires Windows 11 x64 and Edge WebView2. No Python installation is required for the Windows ZIP.
 2. Launch SessionShelf.exe and choose **Open sessions** then **Choose folder**. Use your own Claude Code projects folder or Codex sessions folder. The dialog shows typical locations. Choose one account at a time. The scan reads JSONL files recursively, up to 5,000 files. You can select individual files or a catalog instead. Reopen the source on each start.
 3. Use **Organize sessions** to assign a local project. Confirm any suggested name before saving. **History** includes archived conversations. Technical prompts and duplicate records have separate views. The portable build reads exports and local files. Opening live T3 or provider windows requires an integration and is unavailable on imported data.
-4. **Scan for cleanup** measures the computer even if you are viewing examples. Review eligible groups and choose **Quarantine** only for groups you understand. **Restore** recovers a group. The portable defaults do not schedule deletion.
+4. **Scan for cleanup** measures the computer outside the tour. Review eligible groups and choose **Quarantine** only for groups you understand. **Restore** recovers a group. The portable defaults do not schedule deletion.
 
 ## Run from source
 
@@ -27,11 +27,11 @@ Use Windows 11 with Microsoft Edge WebView2 and Python 3.12 or newer. Extract th
     .\.venv\Scripts\python.exe -m pip install -r requirements.txt
     .\.venv\Scripts\python.exe -B desktop.py
 
-Start with the fictional workspace. Press Ctrl+K and search for **release**. Open a result, then choose **Related timeline**. Use **Open sessions** on Overview to replace the examples with Claude Code or Codex JSONL files or a metadata catalog. Use separate catalogs for separate accounts. The sample workspace shows your actual drive space. Maintenance actions operate on real files, even while example sessions are open.
+Choose **Try with examples** to practice searching. Choose **Exit examples** to return to Home. Use **Open a local file** to load a catalog. Keep separate accounts in separate catalogs.
 
 ## Find your work
 
-Overview lists active conversations by last recorded activity. Sessions supports project and source filters. History excludes hidden items. Open Hidden to bring one back. Imported records cannot claim a live connection. The portable build saves edits to ~/.session-shelf/labels.sqlite, keyed by input path, provider and session ID. Treat these unencrypted labels as private. Moving the input file changes its identity. Refresh updates disk readings but does not reimport files.
+Home lists active conversations by last recorded activity. Conversations supports project and source filters. History excludes hidden items. Open Hidden to bring one back. Imported records cannot claim a live connection. The portable build saves edits to ~/.session-shelf/labels.sqlite, keyed by input path, provider and session ID. Treat these unencrypted labels as private. Moving the input file changes its identity. Refresh updates disk readings but does not reimport files.
 
 Timeline groups sessions by local day. Dates describe session records, not individual messages. Catalogs may supply a last request excerpt in last and a parent session ID in parent. Explicit links require unique IDs from the same source. Similar results use at least two shared terms and a weighted Jaccard score of at least 0.18 on titles and available request excerpts. Suggestions can miss synonyms or be wrong. Opening a match shows the available preview, up to 120,000 characters.
 

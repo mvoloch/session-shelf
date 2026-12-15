@@ -1,0 +1,71 @@
+# Preview 22 · Private Windows pilot
+
+**Find your AI conversations.** Open Session Shelf 22 and choose **Connect my apps** or **Try with examples**. Only checked profiles are read. The tour is isolated from real data and maintenance tools. [First visit pilot](PILOT22.md).
+
+Download **SessionShelf-Setup-22.exe** from the private release. Verify the SHA-256 digest against the release notes. The installer is unsigned. Stop if your organization or Windows blocks it. Do not disable security controls. Windows 11 x64, .NET Framework and Microsoft Edge WebView2 Runtime are required. The app bundles Python. No administrator, terminal or AI login is needed.
+
+## Original sidebars
+
+Follow the [disposable-profile pilot](PILOT22.md). **Choose apps** is optional and off by default. A separate confirmation archives selected conversations in the actual apps. No scheduling. Review up to 200 candidates and select up to 20 within three minutes. Only the default Windows Codex profile with supported archive and unarchive commands and local Claude Desktop Code cards with matching transcripts are eligible. Claude uses a local file format that may change. Cloud chats are outside this pilot.
+
+Recovery records in `~/.session-shelf/original-sidebars` include plaintext titles, identifiers, Codex receipts and original Claude card files. Keep this folder private. These records cannot replace transcript backups. Undo is available for unchanged confirmed items in the most recent successful batch only. Verify the sidebar before starting another batch. If a change cannot be verified, stop and inspect the original client.
+
+## Automatic sidebar
+
+Select local T3 or Claude Desktop profiles in **Connectors**, read them and choose **Conversations → Unbloat sidebars → Review rule**. Preview eligible cards and enable the view only if the selection looks right. Shelf rechecks current sources before enabling. It remembers one profile combination on this computer. Reconnecting that combination restores the setting.
+
+The cutoff is strictly more than seven full days or the longer interval selected in Setup. Quiet is a reversible view. Open **Conversations → Quiet**, then star an item to keep it active. Choose **Manage → Turn off** to reverse the filter. Fresh activity restores the card on refresh. Shelf rechecks on connection, refresh and daily while the Sessions view is open and idle. An unavailable source may require reconnecting. Check the file limit and coverage notices.
+
+Only supported local cards with explicit activity evidence qualify. Pins, favorites, active work, unresolved requests, dependencies, copies and uncertain evidence prevent automatic shelving. Terminal files and ChatGPT exports are outside this rule. Quiet never changes the original app or starts a background service. A separately configured managed adapter can report its own native job on this screen.
+
+## Continue a conversation
+
+- **Same app** — select the main card and review its destination. A verified link uses the original client. File imports do not acquire launch privileges.
+- **Different app** — select **Continue in another app**. Write a summary and next step. Labels are optional. Review the exact note, copy it and paste it into a new chat only after checking the destination account. This does not transfer messages, files or session state. Credential checks are incomplete. Clipboard history can sync between devices.
+- **Copies** — inspect linked records from either card. Portable grouping requires a unique strong T3 binding, matching provider and default profile for Codex or Claude Code. Matching titles alone never establish identity. Hidden, ambiguous or unsupported records may remain separate. Nothing is deleted. A search hit in a linked copy can lead to the main card.
+- **Projects** — use the project folder in Setup, then open **Projects → Organize sessions**. Compare the original work folder with a known project or its standard subfolder. A unique title match is weaker evidence when no path is available. Only approve labels you recognize. Use **Undo last batch** to reverse a batch.
+
+## First run
+
+1. Choose **Connect my apps**. Check a supported test profile and choose **Save and open conversations**. Returning users can choose **Open saved apps**. For more options go to **Settings → Advanced settings → Setup**.
+2. **Computers** lists saved reports. Select **Scan this computer** to refresh the local metadata report. Optional Linux pairing lists literal aliases already present in your OpenSSH configuration. Only select a machine and SSH configuration you trust. It requires noninteractive SSH, a previously verified host key and Python 3.12+ on Linux. Authentication setup is external. No SSH server is installed. The current Windows computer remains the coordinator.
+3. **Drives** selects inventory scope. Traversing eligible local fixed drives requires a separate action in Assessment. **Profiles** lets you select any combination of detected tools and profiles. Inventory-only formats have no message reader. Choose **Review local transcripts later** to allow a separate read action in Connectors.
+4. **Folders** records an optional project folder and up to two accessible local repository folders. Keep them separate. Use a separate drive and an independent off-site copy. The review action **Use this folder** asks before creating missing category folders. **Backups** lets you choose a saved destination again. Actual backup requires an independently verified Restic executable and your own password. A destination entry proves neither capacity nor recovery.
+5. **Routine** sets a preferred hour and the minimum inactivity for Shelf archive suggestions. Seven days is the floor. Backup, quarantine, native archiving and moving the dashboard are planning choices only. **Review** shows the entire scope. Saving replaces the plan, including the scope of any existing scheduled reports. It starts no task and never reads message text automatically.
+6. Optional daily source reports require the separate **Daily assessment → Enable daily** action. They run while signed in, not as a service. Select a detected non-cloud source per device. Activity shows partial results, failures and pause controls. Do not enable duplicate tasks in other versions. Resetting setup keeps reports and pairing. Disable the task separately in Activity. Disconnecting a device leaves historical reports.
+
+## Connectors
+
+Save local profiles in Setup. Open **Connectors**, tick the profiles to combine and choose **Read selected**. Search titles, projects, IDs and excerpts. Use **History** for older records. Enter three or more characters and choose **Search messages** to search up to 120,000 characters per conversation. Folder and T3 searches stop between records after 20 seconds and report omissions. Desktop cards have no message text. Hidden items and automations stay outside message results. Reconnect to refresh. **Disconnect** returns to Home without deleting labels or original files.
+
+| Local source | Available here | Resume |
+| --- | --- | --- |
+| T3 Default | Local v2 threads and projected messages | Registered T3 Code app and exact environment and thread. Delegated tasks excluded. |
+| Claude Desktop | Local Code cards, including Enterprise when detected | None. No reliable profile link in this build. |
+| Claude Code and Codex | Local JSONL transcripts | Windows terminal sessions only. Requires the original folder, unique ID and supported native executable. |
+| ChatGPT | Choose an extracted conversations.json up to 256 MiB separately. Current branch and text only. | None. No live account connection. |
+| Other detected tools and remote computers | Inventory and assessment only | None |
+
+Each connection replaces the view. The folder limit uses modification time and includes skipped files. Files over 128 MiB, redirected paths and unsupported formats may be skipped. T3 projections can be incomplete. Never rely on these previews as a backup.
+
+**Review destination** checks the app and rechecks it on confirmation. A terminal check runs local help. Confirm within 90 seconds. A selected T3 binding blocks direct terminal resume for that ID. A profile directory cannot prove who is signed in. Check the account before continuing. The original application can use network services and update its own data. File imports cannot launch a provider.
+
+## Quarantine verification
+
+The desktop quarantine preview reads eligible file contents locally to calculate SHA-256 fingerprints. Confirmation compares them again under an exclusive handle. A same-size rewrite with matching timestamps is skipped. The plan remains in memory for ten minutes. This check applies to the preview-based desktop flow. Legacy unattended cleanup uses separate rules.
+
+## Rollback and privacy
+
+This is a separate per-user application directory under %LOCALAPPDATA%\SessionShelf\Preview22. Older application folders stay in place. Versions share data under %USERPROFILE%\.session-shelf. Metadata includes local paths, device names and settings and is not encrypted by Shelf. Keep it private. A previous client may ignore the new settings. Recheck the saved plan after switching versions.
+
+For removal, rollback and updates follow [the installer guide](LIFECYCLE.md). Disable daily tasks for that installation before removing it.
+
+## Build and validation
+
+Use Windows with the .NET Framework C# compiler. In an isolated Python 3.14 environment install requirements.txt and PyInstaller 6.22.3. Run `python build22.py`. The build uses the bundled app's `--check` before embedding it. `SessionShelf-Setup-22.exe --test-install ABSOLUTE_EMPTY_TEMP_PATH` exercises extraction and shortcut creation within a test directory. Never point it at a real installation. Run `python -B -m unittest discover` with SHELF_RESTIC pointing to a trusted Restic executable. The optional headless wizard test additionally needs Playwright and Microsoft Edge.
+
+Independent user acceptance, interactive installation on a different Windows profile, code signing, license review, interactive removal testing and live account switching are still pending. Keep this preview private.
+
+## Windows identity
+
+Look for two white and mint conversation bubbles on an indigo tile in Start and in the open window. Reopen older windows after updating. The app, tour and installer use the same multi-size icon. Maintainers can rebuild shelf.ico from the inline vector in shelf.html with Python, Playwright and Edge by running `python make_icon.py`.

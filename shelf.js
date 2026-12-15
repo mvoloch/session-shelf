@@ -10,9 +10,10 @@ const esc = (x) =>
     .replaceAll('"', "&quot;");
 const fold = (x) => x.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 const names = {
-  home: "Overview",
+  home: "Home",
+  settings: "Settings",
   discovery: "Setup",
-  sessions: "Sessions",
+  sessions: "Conversations",
   timeline: "Timeline",
   projects: "Projects",
   connectors: "Connectors",
@@ -24,6 +25,8 @@ const names = {
   vault: "Backups",
 };
 const paths = {
+  settings:
+    "M3 6h4m4 0h10M3 18h10m4 0h4M3 12h12m4 0h2M7 4h4v4H7zM13 16h4v4h-4zM15 10h4v4h-4z",
   connectors: "M8 12h8M10 7H7a5 5 0 0 0 0 10h3M14 7h3a5 5 0 0 1 0 10h-3",
   assessment: "M2 4h20v16H2zM6 16V9m6 7V6m6 10v-4",
   activity: "M1 12h6l3-8 4 16 3-8h6",
@@ -350,7 +353,7 @@ function goalHint() {
     group:
       "Choose Organize sessions to review suggested matches. Check the evidence before applying labels. Your project folders stay in place.",
     tidy: db.private
-      ? "Open Details to review daily sidebar care. To try fictional chats, open the portable library and choose Overview → Unbloat sidebars."
+      ? "Open Details to review daily sidebar care. To try fictional chats, open the portable library and choose Home → Unbloat sidebars."
       : "Try Test safely with fictional chats. Quiet filters only this library. Choose apps is a separate pilot for disposable profiles and can change the original sidebar.",
     space:
       "Scan now measures temporary files without moving them. Review eligible groups before quarantine. Moving files on the same drive does not free space yet.",
@@ -377,7 +380,7 @@ function goalHint() {
     "<div><b>" +
     task[2] +
     "</b><small>" +
-    (samples ? "You’re looking at examples. " : "") +
+    (samples ? "Connect an app to get started. " : "") +
     lead +
     "</small></div>" +
     next +
@@ -385,12 +388,179 @@ function goalHint() {
     "</div>"
   );
 }
+let examplesOpen = false,
+  showSidebars = false,
+  moreFilters = false;
+function welcome() {
+  return (
+    '<section class="welcome">' +
+    document
+      .querySelector(".brand svg")
+      .outerHTML.replaceAll("shelfTile", "welcomeTile") +
+    "<h1>Find your AI conversations</h1><p>Search chats from Claude, Codex and T3 in one place. Choose which apps to include. Your conversations stay on this computer.</p>" +
+    '<div class="flex">' +
+    btn(
+      "pick-apps",
+      db.needsSetup ? "Connect my apps" : "Open saved apps",
+      "",
+      "primary",
+    ) +
+    btn("try-examples", "Try with examples") +
+    "</div><small>Examples are isolated. No access to your conversations or disk tools.</small>" +
+    '<div class="flex">' +
+    btn("nav", "Import a ChatGPT export", "connectors", "link") +
+    btn("import", "Open a local file", "", "link") +
+    "</div></section>"
+  );
+}
+function preferencesPage() {
+  const entry = (key, title, info) =>
+    line(title, info, btn("nav", "Open", key, "secondary", "Open " + title));
+  return (
+    heading("Settings", "Manage your apps and choose when Shelf should run.") +
+    panel(
+      "Your conversations",
+      entry(
+        "connectors",
+        "Connected apps",
+        "Read selected chats, import an export or disconnect.",
+      ) +
+        line(
+          "Unbloat sidebars",
+          "Choose what stays visible and review any changes to the original app.",
+          btn("goal", "Review", "tidy"),
+        ) +
+        entry("vault", "Backups", "Protect a folder or restore a saved copy."),
+    ) +
+    panel(
+      "Maintenance",
+      entry(
+        "activity",
+        "Scheduled checks",
+        "See what ran and set a daily report.",
+      ) + entry("storage", "Disk usage", "Compare folder sizes over time."),
+    ) +
+    '<details class="advanced"><summary>Advanced settings</summary>' +
+    entry(
+      "discovery",
+      "Setup",
+      "Change profiles, computers, drives or backup locations.",
+    ) +
+    entry(
+      "assessment",
+      "Assessment",
+      "Inspect a folder, compare files or check Git copies.",
+    ) +
+    entry("review", "File review", "Review older files without moving them.") +
+    "</details>"
+  );
+}
+async function pickApps() {
+  let saved = !db.needsSetup,
+    result;
+  try {
+    result = await api(saved ? "connector-list" : "quick-options");
+  } catch {
+    return popup(
+      "<h2>Could not check local apps</h2><p>Review your permissions and app folders in Setup.</p>" +
+        btn("go-setup", "Open Setup"),
+    );
+  }
+  const profiles = result.profiles.filter((p) => !saved || p.enabled);
+  popup(
+    "<h2>Choose your apps</h2><p>Only the profiles you check will be read. Make sure you recognize the folder for each account.</p>" +
+      profiles
+        .map(
+          (p) =>
+            '<label class="row"><input type="checkbox" data-quick="' +
+            esc(p.id) +
+            '"><span class="body wrap"><b>' +
+            esc(p.tool + " · " + p.profile) +
+            "</b><small>" +
+            esc(p.path) +
+            "</small><small>" +
+            (p.tool === "Claude Desktop"
+              ? "Conversation titles only"
+              : p.tool === "T3"
+                ? "Local threads"
+                : "Up to 250 recent files") +
+            "</small></span></label>",
+        )
+        .join("") +
+      (result.issues ? note("Some app folders could not be checked.") : "") +
+      (profiles.length
+        ? "<p>" +
+          (saved
+            ? "Open the selected conversations."
+            : "Save this selection on this computer and read local conversation text where available.") +
+          " No uploads, changes to your apps or scheduled jobs.</p>"
+        : note(
+            "No readable profiles found. Open Setup to review folders or import a file instead.",
+          )) +
+      '<p role="alert" id="quickError"></p><div class="flex">' +
+      (profiles.length
+        ? btn(
+            "open-apps",
+            saved ? "Open conversations" : "Save and open conversations",
+            saved ? "saved" : "new",
+            "primary",
+          )
+        : "") +
+      btn("go-setup", "Open Setup") +
+      btn("close", "Cancel") +
+      "</div>",
+  );
+}
+async function openApps(saved) {
+  const ids = Array.from(
+    modal.querySelectorAll("[data-quick]:checked"),
+    (e) => e.dataset.quick,
+  );
+  if (!ids.length) {
+    $("quickError").textContent = "Choose at least one profile.";
+    return;
+  }
+  let result;
+  try {
+    result = await api(saved ? "connector-open" : "quick-open", {
+      ids,
+      limit: 250,
+    });
+  } catch {
+    if (modal.open) modal.close();
+    set(await api("load"));
+    draw();
+    return popup(
+      "<h2>Could not open those conversations</h2><p>Check the selected accounts and folder access in Setup. If your selection was saved, you can reopen it from Home.</p>" +
+        btn("go-setup", "Open Setup"),
+    );
+  }
+  modal.close();
+  if (result.empty) {
+    set(await api("load"));
+    draw();
+    return popup(
+      "<h2>No conversations found</h2>" +
+        note(result.notice || "Try another profile.") +
+        btn("go-setup", "Review profiles"),
+    );
+  }
+  set(result);
+  reset("sessions");
+  filter = "History";
+  draw();
+  q.focus();
+}
 function home() {
+  if (db.demo && !db.tour) return welcome();
   if (db.tour)
     return (
       heading(
-        "Find the conversation you lost",
+        "Explore example conversations",
         "Practice with fictional conversations. Nothing here changes your files.",
+        examplesOpen
+          ? btn("exit-examples", "Exit examples", "", "primary")
+          : "",
       ) +
       panel(
         "Your first five minutes",
@@ -416,7 +586,7 @@ function home() {
           ),
       ) +
       note(
-        "This guided tour resets when closed. Only fictional examples are available. Select Overview to return here.",
+        "This guided tour resets when closed. Only fictional examples are available. Select Home to return here.",
       )
     );
 
@@ -568,9 +738,19 @@ function sessions() {
           ? btn("companion", "Open remote dashboard ↗")
           : db.tour
             ? btn("nav", "Return to tour", "home")
-            : btn("nav", "Connect sources", "connectors", "primary"),
+            : db.demo
+              ? btn("pick-apps", "Connect my apps", "", "primary")
+              : btn("nav", "Manage apps", "connectors"),
     ) +
-    (!time && !related && !q.value
+    (!time && !related && !q.value && !db.tour
+      ? btn(
+          "sidebars",
+          showSidebars ? "Hide sidebar settings" : "Unbloat sidebars",
+          "",
+          "link",
+        )
+      : "") +
+    (!time && !related && !q.value && showSidebars
       ? sidebarPanel() + originalQuestion(true)
       : "") +
     (time && !related && !q.value
@@ -635,17 +815,29 @@ function sessions() {
         : tabs([
             "Active",
             "History",
-            "Unassigned",
-            "Running",
             "Favorites",
             ...(db.sidebar?.enabled ? ["Quiet"] : []),
-            "Archived",
-            "Hidden",
-            "Automations",
-            "Notes",
-            "Copies",
-            "Backups",
-          ])) + list(rows),
+            ...(moreFilters
+              ? [
+                  "Unassigned",
+                  "Running",
+                  "Archived",
+                  "Hidden",
+                  "Automations",
+                  "Notes",
+                  "Copies",
+                  "Backups",
+                ]
+              : []),
+          ]) +
+          (!db.tour
+            ? btn(
+                "more-filters",
+                moreFilters ? "Fewer filters" : "More filters",
+                "",
+                "link",
+              )
+            : "")) + list(rows),
       related
         ? btn("reset", "Clear results")
         : btn(
@@ -866,13 +1058,18 @@ function pageHelp(k) {
       ],
     }[k];
   return {
+    settings: [
+      "Choose how Shelf works.",
+      "Open Connected apps to manage your conversations or Advanced settings to change the plan.",
+      "Opening this page changes nothing.",
+    ],
     home: [
       "Decide where to start.",
       db.demo
-        ? "For your own history, start in Setup. Then use Connectors to read the profiles you chose."
+        ? "Choose Connect my apps or reopen saved apps. Select the profiles you recognize."
         : "Open Sessions to resume work or Storage to investigate disk usage.",
       db.demo
-        ? "The conversation list shows examples. Disk and backup tools still act on real files."
+        ? "Try with examples opens an isolated tour. Your workspace stays separate."
         : "Opening a section alone does not archive conversations.",
     ],
     discovery: [
@@ -906,7 +1103,7 @@ function pageHelp(k) {
       : [
           "Bring your selected histories into one search.",
           "Save profiles in Setup first. Tick Include next to each profile you want, then choose Read selected.",
-          "Check the resulting list in Sessions. Disconnect returns to samples and keeps the original files.",
+          "Check the resulting list in Sessions. Disconnect returns to Home and keeps the original files.",
         ],
     assessment: [
       "Find out what is using space before cleaning.",
@@ -972,20 +1169,19 @@ function draw() {
       page === k ? "selected" : "",
       names[k],
     );
-  $("nav").innerHTML =
-    "<h4>Workspace</h4>" +
-    Object.keys(names).slice(0, 6).map(nav).join("") +
-    "<h4>Maintenance</h4>" +
-    Object.keys(names).slice(6).map(nav).join("");
+  $("nav").innerHTML = ["home", "sessions", "projects", "care", "settings"]
+    .map(nav)
+    .join("");
   if (db.tour)
     $("nav").innerHTML =
       "<h4>Guided tour</h4>" +
       ["home", "sessions", "timeline"].map(nav).join("") +
-      btn("tour-next", "Next steps");
+      btn("tour-next", "Next steps") +
+      (examplesOpen ? btn("exit-examples", "Exit examples") : "");
   for (const item of $("nav").querySelectorAll("[data-action=nav]"))
     item.title = pageHelp(item.dataset.v)[0];
   $("shortcuts").innerHTML =
-    "<h4>Quick access</h4>" +
+    (groups.length ? "<h4>Quick access</h4>" : "") +
     groups
       .slice(0, 4)
       .map(([p], i) =>
@@ -1000,11 +1196,15 @@ function draw() {
       .join("");
   $("foot").innerHTML =
     '<b><i class="dot pulse"></i>' +
-    (db.demo ? "Sample data" : "Local workspace") +
-    "</b><small>Session Shelf · Preview 21</small>";
+    (db.tour ? "Examples only" : "Local workspace") +
+    "</b><small>Session Shelf · Preview 22</small>";
   $("crumb").innerHTML =
     "<span>" +
-    (Object.keys(names).indexOf(page) < 6 ? "Workspace" : "Maintenance") +
+    (!["care", "review", "storage", "vault", "activity", "assessment"].includes(
+      page,
+    )
+      ? "Workspace"
+      : "Maintenance") +
     " &nbsp; / </span>" +
     names[page];
   if (!$("pageHelp"))
@@ -1029,6 +1229,7 @@ function draw() {
         : "") +
     {
       home,
+      settings: preferencesPage,
       assessment: assessmentView,
       activity: activityView,
       discovery: setupView,
@@ -1050,7 +1251,7 @@ function popup(html) {
 function detail(r) {
   const edit = !["archive", "turn"].includes(r.kind);
   popup(
-    `<div class="flex">${mark(r.source)}${source(r.source)} · ${date(r.time)}</div><h2>${label(r.title)}</h2><p>${label(r.project)} · ${esc(r.id)}</p><p class="wrap">${esc(r.reason || "")}</p><div class="flex">${r.launch ? btn("launch", db.connected ? "Review destination" : "Open in " + source(r.destination) + " ↗", r.uid, "primary") : ""}${btn("read", "Read session", r.uid)}${btn("related", "Related timeline", r.uid)}${btn("copy", "Copy ID", r.uid)}</div>${continuityActions(r)}<pre id="text">${esc(r.last) || "No preview available."}</pre>${edit ? '<div class="flex">' + btn("title", "Edit title", r.uid) + btn("assign", "Change project", r.uid) + btn("hidden", r.hidden ? "Unhide" : "Hide", r.uid) + "</div><small>These edits only affect Session Shelf.</small>" : ""}${r.native ? '<section><h3>Original app</h3><div class="flex">' + btn("rename", "Rename in app", r.uid) + (r.archived || (r.time && !r.running && Date.now() / 1000 - r.time > 604800) ? btn("native", r.archived ? "Unarchive in app" : "Archive in app", r.uid) : "") + "</div></section>" : ""}`,
+    `<div class="flex">${mark(r.source)}${source(r.source)} · ${date(r.time)}</div><h2>${label(r.title)}</h2><p>${label(r.project)} · ${esc(r.id)}</p><p class="wrap">${esc(r.reason || "")}</p><div class="flex">${r.launch ? btn("launch", db.connected ? "Review destination" : "Open in " + source(r.destination) + " ↗", r.uid, "primary") : ""}${db.tour || (db.connected && r.source.startsWith("Claude Desktop · ")) ? "<small>Preview only</small>" : btn("read", "Read session", r.uid)}${btn("related", "Related timeline", r.uid)}${btn("copy", "Copy ID", r.uid)}</div>${continuityActions(r)}<pre id="text">${esc(r.last) || "No preview available."}</pre>${edit ? '<div class="flex">' + btn("title", "Edit title", r.uid) + btn("assign", "Change project", r.uid) + btn("hidden", r.hidden ? "Unhide" : "Hide", r.uid) + "</div><small>These edits only affect Session Shelf.</small>" : ""}${r.native ? '<section><h3>Original app</h3><div class="flex">' + btn("rename", "Rename in app", r.uid) + (r.archived || (r.time && !r.running && Date.now() / 1000 - r.time > 604800) ? btn("native", r.archived ? "Unarchive in app" : "Archive in app", r.uid) : "") + "</div></section>" : ""}`,
   );
 }
 function toast(s, wait = false) {
@@ -1089,6 +1290,8 @@ async function api(action, args = {}) {
   }
 }
 function reset(k) {
+  showSidebars = false;
+  moreFilters = false;
   page = k;
   origin = project = q.value = "";
   filter = "Active";
@@ -1111,11 +1314,39 @@ function confirmAction(title, description, a, v) {
 
 async function act(a, v) {
   if (busy) return;
+  if (a === "try-examples" || a === "exit-examples") {
+    const result = await api(a);
+    examplesOpen = a === "try-examples";
+    modal.close();
+    chosenGoal = "";
+    set(result);
+    reset("home");
+    draw();
+    return;
+  }
+  if (a === "pick-apps") return pickApps();
+  if (a === "open-apps") return openApps(v === "saved");
+  if (a === "go-setup") {
+    modal.close();
+    return act("nav", "discovery");
+  }
+  if (a === "sidebars") {
+    showSidebars = !showSidebars;
+    chosenGoal = "";
+    draw();
+    return;
+  }
+  if (a === "more-filters") {
+    moreFilters = !moreFilters;
+    draw();
+    return;
+  }
   if (a === "goal" && !db.tour && Object.hasOwn(goals, v)) {
     const target = goals[v][0];
     await act("nav", target);
     if (page !== target) return;
     chosenGoal = v;
+    showSidebars = v === "tidy";
     if (v === "find") filter = "History";
     draw();
     if (v === "find") q.focus();
@@ -1173,7 +1404,9 @@ async function act(a, v) {
     return popup(
       "<h2>Ready for your own workspace?</h2>" +
         note(
-          "Close this tour. Open Session Shelf 21 from Start. Disk tools there act on real files even while examples are visible.",
+          examplesOpen
+            ? "Exit examples to return to your own workspace."
+            : "Open Session Shelf 22 from Start to connect your own apps.",
         ) +
         line(
           "Discover",
@@ -1249,11 +1482,15 @@ async function act(a, v) {
     q.value = v;
   } else if (a === "detail") return detail(r);
   else if (a === "read") {
+    const previousText = $("text").textContent;
     $("text").textContent = (
       (await api("read", { uid })) || "No local messages available."
     )
       .replace(/^Você · /gm, "You · ")
       .replace(/^IA · /gm, "Assistant · ");
+    if ($("text").textContent === previousText)
+      $("text").textContent =
+        "Preview only · No additional messages available.\n\n" + previousText;
     return;
   } else if (a === "copy") {
     let el = document.createElement("textarea");

@@ -138,7 +138,7 @@ function activityView() {
   return (
     heading(
       "Activity",
-      "Job history stays on this computer. Pause stops new assessment and folder protection jobs.",
+      "Job history stays on this computer. Pausing stops new scans and folder backups.",
       btn("ops-settings", s.paused ? "Resume jobs" : "Pause jobs", "pause") +
         btn("ops-schedule", "Daily assessment"),
     ) +
@@ -156,11 +156,11 @@ function activityView() {
           ? "Paused"
           : s.enabled
             ? "Daily assessments enabled"
-            : "Manual assessments",
+            : "Manual scans",
         s.enabled
-          ? "Due from " +
+          ? "Runs daily from " +
               s.hour +
-              ":00 local time. Requires an installed scheduler."
+              ":00 local time. Requires a scheduling app to be installed."
           : "Scheduling is optional. Backup and cleanup are separate.",
         btn("ops-run", "Run now"),
       ) +
@@ -176,7 +176,7 @@ function activityView() {
           .map((id) =>
             line(
               ops.reports.find((r) => r.device.id === id)?.device.name || id,
-              "Disconnecting keeps reports",
+              "Reports stay on this computer after disconnecting",
               btn("ops-forget", "Disconnect", id),
             ),
           )
@@ -253,7 +253,7 @@ async function handleOps(a, v, approved) {
     if (!approved)
       return confirmAction(
         "Check backup space",
-        "Choose the source folder, then a possible backup destination. This saves a metadata report only.",
+        "Choose the folder to back up, then a possible backup location. This only checks file details and available space; it does not copy files.",
         a,
         v,
       );
@@ -330,7 +330,7 @@ async function handleOps(a, v, approved) {
               : "Recover to a new folder") +
           "</h2>" +
           (db.destinations?.length
-            ? '<label>Repository <select id="repository"><option value="">Choose a folder after Restic</option>' +
+            ? '<label>Backup folder (repository) <select id="repository"><option value="">Choose a backup location</option>' +
               db.destinations
                 .map(
                   (p) =>
@@ -340,16 +340,16 @@ async function handleOps(a, v, approved) {
               "</select></label>"
             : "") +
           note(
-            "Choose a trusted Restic program and confirm the repository location. " +
+            "Choose the Restic backup app and where its backup files are stored. Restic is the program that makes and checks backups. A repository is the folder where it keeps them. Each saved snapshot is a restore point from one backup run. " +
               (save
-                ? "Finally select a closed project folder. Use a separate drive with enough space. Keep the password elsewhere. Review sensitive files first. Exclusions can leave a partial backup."
+                ? "Finally select a closed project folder. Use a separate drive with enough space. Store the backup password somewhere safe, separate from this computer. Review sensitive files first. Exclusions can leave a partial backup."
                 : a === "ops-list"
-                  ? "Only verified folder snapshots appear."
+                  ? "Only checked restore points appear."
                   : "Finally select the destination parent folder."),
           ) +
-          '<input class="field" type="password" id="secret" placeholder="Repository password" autocomplete="off">' +
+          '<input class="field" type="password" id="secret" placeholder="Backup password" autocomplete="off">' +
           (save
-            ? '<input class="field" type="password" id="again" placeholder="Repeat password">'
+            ? '<input class="field" type="password" id="again" placeholder="Repeat backup password">'
             : "") +
           btn("yes-" + a, "Choose Restic and repository", v, "primary"),
       );
@@ -363,7 +363,7 @@ async function handleOps(a, v, approved) {
     if (!result) return;
     if (a === "ops-list")
       return popup(
-        "<h2>Folder snapshots</h2>" +
+        "<h2>Saved restore points</h2>" +
           (result
             .map((x) =>
               line(
@@ -372,7 +372,7 @@ async function handleOps(a, v, approved) {
                 btn("ops-restore", "Restore", x.snapshot),
               ),
             )
-            .join("") || note("No verified snapshots found.")),
+            .join("") || note("No checked restore points found.")),
       );
     return popup(
       "<h2>" +

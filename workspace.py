@@ -274,6 +274,22 @@ class Workspace:
             if action=='sidebar-set' and self.library and self.library.profiles:
                 if type(a['enabled']) is not bool:raise ValueError()
                 return self._refresh_profiles(a['enabled'])
+            if action=='quick-options' and self.demo:
+                import quick22
+                result=quick22.options()
+                self.quick_list=result['profiles']
+                return result
+            if action=='quick-open' and self.demo:
+                import quick22
+                offered=getattr(self,'quick_list',[])
+                self.quick_list=[]
+                if not offered or any(p not in offered for p in quick22.options()['profiles'] if p['id'] in a['ids']):
+                    raise PermissionError()
+                if not set(a['ids']).issubset({p['id'] for p in offered}):
+                    raise PermissionError()
+                quick22.save(a['ids'])
+                a=dict(ids=a['ids'],limit=250)
+                action='connector-open'
             if action=='connector-list':
                 return connectors.available()
             if action in ('connector-open','connector-export'):
@@ -295,7 +311,7 @@ class Workspace:
                 self.notice=' '.join(lib.issues)
                 return self._state()
             if action=='connector-close':
-                self.records=examples()
+                self.records=[]
                 self.sources={};self.library=None;self.demo=True
                 self.input_paths=[];self.notice=''
                 return self._state()

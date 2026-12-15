@@ -1,7 +1,7 @@
 @echo off
 setlocal
 pushd "%~dp0" || exit /b 1
-echo Session Shelf 21 Source - Windows setup
+echo Session Shelf 22 Source - Windows setup
 py -3 -I -c "import sys; assert (3,12) <= sys.version_info[:2] <= (3,14)" >nul 2>&1
 if not errorlevel 1 (
     py -3 -I -B install.py %*

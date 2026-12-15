@@ -886,6 +886,16 @@ dialog .noteField {
 dialog .noteField:focus {outline:2px solid #716cff;}
 
 #pageHelp {white-space:nowrap; flex:none; font-size:13px}
+.welcome {max-width:640px;margin:clamp(24px,8vh,108px) auto;text-align:center;padding:40px 24px;background:white;border:1px solid var(--line);border-radius:22px;box-shadow:0 12px 40px #29205f08}
+.welcome>svg {width:64px;height:64px;margin-bottom:18px}
+.welcome h1 {font-size:clamp(25px,2.6vw,36px);letter-spacing:-.04em}
+.welcome p {font-size:16px;line-height:1.6;max-width:420px;margin:14px auto;color:var(--muted)}
+.welcome .flex {justify-content:center;margin:24px auto 12px;flex-wrap:wrap}
+.welcome .flex:last-child {border-top:1px solid var(--line);padding-top:14px;margin-bottom:0}
+.welcome .primary,.welcome .secondary {padding:12px 20px;font-size:15px}
+.advanced {background:white;padding:18px 20px;border:1px solid var(--line);border-radius:14px;margin-top:16px}
+.advanced summary {cursor:pointer;color:var(--accent);font-weight:600}
+#nav [data-v=settings] {margin-top:16px}
 .goalGrid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 24px}
 .goalCard {display:flex;align-items:flex-start;text-align:left;gap:13px;padding:18px 16px;white-space:normal;background:white;border:1px solid var(--line);border-radius:14px;box-shadow:0 2px 4px #24356d05}
 .goalCard:hover,.goalCard:focus-visible {border-color:var(--accent);background:#fafaff;box-shadow:0 3px 10px #5354d914}

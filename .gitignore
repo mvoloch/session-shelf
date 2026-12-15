@@ -135,6 +135,11 @@
 
 !build20.py
 !build21.py
+!build22.py
+!quick22.py
+!test_quick22.py
+!PILOT22.md
+!PREVIEW22.md
 !shelf.ico
 !make_icon.py
 !test_icon21.py

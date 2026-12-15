@@ -49,7 +49,7 @@ function libraryView() {
           line(
             db.connected ? "Connected sources" : "Local import",
             db.rows.length +
-              " records · Disconnect to return to examples. Saved labels stay on this computer.",
+              " records · Disconnect to close this library. Saved labels stay on this computer.",
             btn("library-close", "Disconnect"),
           ),
         )) +
@@ -183,7 +183,7 @@ async function libraryAction(a, v, approved) {
         note(result.notice || "Check your selection and try another profile."),
     );
   set(result);
-  reset("sessions");
+  reset(db.demo ? "home" : "sessions");
   if (!active.length) filter = "History";
   draw();
 }
