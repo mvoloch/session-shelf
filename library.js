@@ -1,8 +1,8 @@
 let profileList, resumeTicket;
 function libraryView() {
   const title = heading(
-    "Connectors",
-    "Choose where to read sessions and how to return to them.",
+    "Connected apps",
+    db.private ? "See where your conversations come from and which ones you can reopen." : db.demo ? "Choose an app for this visit or use Setup to save your choices." : "Read accounts from your saved plan or import a conversation file.",
     btn("nav", "Setup", "discovery"),
   );
   if (db.private)
@@ -17,7 +17,7 @@ function libraryView() {
               count +
                 " records · " +
                 db.rows.filter((r) => r.source === name && r.launch).length +
-                " with a launch route",
+                " can reopen in the original app",
             ),
           )
           .join(""),
@@ -42,6 +42,7 @@ function libraryView() {
     .join("");
   return (
     title +
+    (db.demo ? panel("Just for this visit", line("Find a chat", "Choose an account without changing your saved plan.", btn("pick-apps", "Choose an app", "", "primary"))) : "") +
     (db.demo
       ? ""
       : panel(
@@ -54,14 +55,14 @@ function libraryView() {
           ),
         )) +
     panel(
-      "On this computer",
+      "Saved accounts on this computer",
       (!profileList.allowed
         ? note(
             "In Setup, select local profiles, choose Review local transcripts later and save the plan.",
           )
-        : !rows
+        : !profileList.profiles.some((p) => p.enabled)
           ? note(
-              "Select at least one local profile in Setup and save the plan.",
+              "No accounts are enabled in your plan. Select one in Setup and save the plan.",
             )
           : "") +
         rows +
@@ -71,7 +72,7 @@ function libraryView() {
               .map((n) => "<option>" + n + "</option>")
               .join("") +
             "</select></label>" +
-            btn("library-open", "Read selected", "", "primary") +
+            btn("library-open", "Read selected", "", db.demo ? "secondary" : "primary") +
             "</div>" +
             note(
               "T3 includes all local threads. Search covers titles, projects, IDs and excerpts. Refresh to check connected profiles again. Reading replaces this view and leaves original files in place.",

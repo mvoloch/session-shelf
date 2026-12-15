@@ -141,7 +141,7 @@ function setupView() {
     next +
     "</div>";
   const intro = [
-    "Choose where the dashboard lives",
+    "Choose which computers to include",
     "Which drives matter?",
     "Which tools and accounts do you use?",
     "Where should your work live?",
@@ -195,7 +195,7 @@ function setupView() {
                 r.volumes.length +
                 " drives · " +
                 r.sources.length +
-                " source paths",
+                " app locations",
             ),
           )
           .join("") ||
@@ -213,10 +213,10 @@ function setupView() {
         ),
       ) +
       panel(
-        "Dashboard",
-        setting("Where will you manage these computers?", "coordinator", [
+        "Where to manage your plan",
+        setting("Choose a location", "coordinator", [
           ["local", "On this computer"],
-          ["review", "Plan another host later"],
+          ["review", "Decide later"],
         ]) +
           line(
             "Another computer",

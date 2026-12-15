@@ -10,7 +10,7 @@ import unittest
 class InstallerLifecycleTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        directory = TemporaryDirectory(prefix="shelf-22-lifecycle-")
+        directory = TemporaryDirectory(prefix="shelf-23-lifecycle-")
         cls.addClassCleanup(directory.cleanup)
         folder = Path(directory.name)
         payload = folder / "payload"
@@ -25,14 +25,14 @@ class InstallerLifecycleTests(unittest.TestCase):
         )
 
     def setUp(self):
-        directory = TemporaryDirectory(prefix="shelf-22-sandbox-")
+        directory = TemporaryDirectory(prefix="shelf-23-sandbox-")
         self.addCleanup(directory.cleanup)
         self.parent = Path(directory.name)
         self.root = self.parent / "SessionShelf"
         self.programs = self.parent / "Programs"
-        self.preview = self.root / "Preview22"
-        self.shortcut = self.programs / "Session Shelf 22.lnk"
-        self.tour = self.programs / "Session Shelf 22 Guided Tour.lnk"
+        self.preview = self.root / "Preview23"
+        self.shortcut = self.programs / "Session Shelf 23.lnk"
+        self.tour = self.programs / "Session Shelf 23 Guided Tour.lnk"
         self.run_setup("--test-install", 0)
 
     def run_setup(self, mode, expected):

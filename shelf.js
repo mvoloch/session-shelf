@@ -15,12 +15,12 @@ const names = {
   discovery: "Setup",
   sessions: "Conversations",
   timeline: "Timeline",
-  projects: "Projects",
-  connectors: "Connectors",
+  projects: "Organize",
+  connectors: "Connected apps",
   assessment: "Assessment",
-  activity: "Activity",
+  activity: "Scheduled checks",
   storage: "Storage",
-  care: "Cleanup",
+  care: "Clean up",
   review: "File review",
   vault: "Backups",
 };
@@ -309,20 +309,12 @@ const goals = {
 };
 function goalChooser() {
   return (
-    heading(
-      "What would you like to do?",
-      db.demo
-        ? "You’re viewing sample chats. Storage and backup tools use real files."
-        : "Choose a task to see where to start. Nothing changes until you take action.",
-      db.private
-        ? btn("nav", "My sources", "connectors")
-        : btn(
-            "nav",
-            db.needsSetup ? "Set up my apps" : "Connect sources",
-            db.needsSetup ? "discovery" : "connectors",
-            "primary",
-          ) + btn("import", "Import file"),
-    ) +
+    '<div class="title"><h2>Workspace tools</h2><div class="flex">' +
+    (db.private
+      ? btn("nav", "My sources", "connectors")
+      : btn("nav", "Manage accounts", "connectors") +
+        btn("import", "Import file")) +
+    "</div></div>" +
     '<div class="goalGrid">' +
     Object.entries(goals)
       .map(([key, [, glyph, title, summary]]) =>
@@ -351,7 +343,7 @@ function goalHint() {
   const lead = {
     find: "Type a topic in the search box. Open a title to read it. History includes archived conversations.",
     group:
-      "Choose Organize sessions to review suggested matches. Check the evidence before applying labels. Your project folders stay in place.",
+      "Choose Review matches to check suggested projects. Check the evidence before applying labels. Your project folders stay in place.",
     tidy: db.private
       ? "Open Details to review daily sidebar care. To try fictional chats, open the portable library and choose Home → Unbloat sidebars."
       : "Try Test safely with fictional chats. Quiet filters only this library. Choose apps is a separate pilot for disposable profiles and can change the original sidebar.",
@@ -393,20 +385,99 @@ let examplesOpen = false,
   moreFilters = false;
 let firstResults = false,
   toolsVisible = false;
+let organizeNext = false;
+function mainTasks() {
+  const task = (target, glyph, title, sub) =>
+    btn(
+      "nav",
+      '<span class="taskIcon">' +
+        icon(glyph, 24) +
+        "</span><span><b>" +
+        title +
+        "</b><small>" +
+        sub +
+        "</small></span>" +
+        icon("arrow", 17),
+      target,
+      "mainTask",
+    );
+  return (
+    '<h1>What would you like to do?</h1><div class="mainTasks">' +
+    task(
+      "projects",
+      "projects",
+      "Organize",
+      "Group chats, tidy sidebars and compare files.",
+    ) +
+    task(
+      "care",
+      "care",
+      "Clean up",
+      "Review old caches and logs before moving them.",
+    ) +
+    "</div>"
+  );
+}
+function searchStart() {
+  return (
+    mainTasks() +
+    '<div class="topicSearch"><input type="search" id="topic" maxlength="256" aria-label="Search your conversations" placeholder="Find a chat by topic or project" autocomplete="off" spellcheck="false" value="' +
+    esc(q.value) +
+    '">' +
+    btn("search-topic", "Search", "", "primary") +
+    "</div>" +
+    "<small>Search titles, projects and previews. You can search messages from the results.</small>"
+  );
+}
+function showMatches(query, data) {
+  if (data) set(data);
+  if (organizeNext) {
+    organizeNext = false;
+    reset("projects");
+    draw();
+    $("content").querySelector("h1")?.focus();
+    return;
+  }
+  reset("sessions");
+  firstResults = !!db.connected;
+  filter = "History";
+  q.value = query;
+  draw();
+  q.focus();
+}
+async function searchTopic() {
+  const query = $("topic")?.value.trim() || "";
+  q.value = query;
+  if (!db.demo) return showMatches(query);
+  if (!db.needsSetup) {
+    try {
+      const saved = await api("connector-list");
+      const ids = saved.profiles.filter((p) => p.enabled).map((p) => p.id);
+      if (ids.length) {
+        const data = await api("connector-open", { ids, limit: 250 });
+        if (!data.empty) return showMatches(query, data);
+      }
+    } catch {
+      return popup(
+        "<h2>Check your saved accounts</h2><p>One or more accounts could not be opened. Your search is still here.</p>" +
+          btn("pick-apps", "Choose accounts", "", "primary") +
+          btn("close", "Back"),
+      );
+    }
+  }
+  return pickApps();
+}
 function welcome() {
   return (
     '<section class="welcome">' +
     document
       .querySelector(".brand svg")
       .outerHTML.replaceAll("shelfTile", "welcomeTile") +
-    "<h1>Find a chat you remember</h1><p>Pick the app you used. Then search for a word from your conversation.</p>" +
+    searchStart() +
     '<div class="flex">' +
-    btn("pick-apps", "Choose an app →", "", "primary") +
-    "</div>" +
-    "<small>Only the accounts you choose will be read. Everything stays on this computer.</small>" +
-    '<div class="flex">' +
+    btn("pick-apps", "Choose accounts", "", "link") +
     btn("try-examples", "Try a sample chat", "", "link") +
-    btn("tools", "More options", "", "link") +
+    btn("tools", toolsVisible ? "Fewer options" : "More options", "", "link") +
     "</div>" +
     (toolsVisible
       ? '<div class="flex">' +
@@ -420,9 +491,16 @@ function welcome() {
 }
 function preferencesPage() {
   const entry = (key, title, info) =>
-    line(title, info, btn("nav", "Open", key, "secondary", "Open " + title));
+    line(
+      title,
+      info,
+      btn("nav", icon("arrow"), key, "secondary", "Open " + title),
+    );
   return (
-    heading("Settings", "Manage your apps and choose when Shelf should run.") +
+    heading(
+      "Settings",
+      "Manage your apps, protect your history and check disk space.",
+    ) +
     panel(
       "Your conversations",
       entry(
@@ -483,7 +561,7 @@ async function pickApps() {
         btn("close", "Back"),
     );
   popup(
-    '<h2>Where did you have the conversation?</h2><p>Choose one app to start. You can also combine accounts.</p><div class="choices">' +
+    '<h2>Which accounts can Shelf read?</h2><p>Choose any combination. Only checked accounts will be read on this computer.</p><div class="choices">' +
       tools
         .map((tool) => {
           const items = profiles.filter((p) => p.tool === tool);
@@ -532,7 +610,16 @@ async function pickApps() {
         ? '<label><input type="checkbox" id="saveQuick"> Remember these accounts on this computer</label>'
         : "") +
       '<p role="alert" id="quickError"></p><div class="flex">' +
-      btn("open-apps", "Show my chats", "", "primary") +
+      btn(
+        "open-apps",
+        organizeNext
+          ? "Review my chats"
+          : q.value.trim()
+            ? "Search selected accounts"
+            : "Show my chats",
+        "",
+        "primary",
+      ) +
       btn("close", "Back") +
       btn("go-import", "I used ChatGPT", "", "link") +
       "</div>",
@@ -577,12 +664,7 @@ async function openApps() {
         btn("pick-apps", "Choose another app"),
     );
   }
-  set(result);
-  reset("sessions");
-  firstResults = true;
-  filter = "History";
-  draw();
-  q.focus();
+  showMatches(q.value, result);
 }
 function home() {
   if (db.demo && !db.tour) return welcome();
@@ -678,12 +760,16 @@ function home() {
         ? active.filter((r) => r.running)
         : active;
   return (
+    '<section class="homeSearch">' +
+    searchStart() +
+    "</section>" +
+    '<details class="advanced workspaceMore"><summary>More tools and workspace statistics</summary>' +
     goalChooser() +
     '<div class="cards">' +
     cards +
-    '</div><div class="columns">' +
+    '</div></details><div class="columns">' +
     panel(
-      "Recent sessions",
+      "Recent conversations",
       tabs(["Active", "Favorites", "Running"]) +
         (recent
           .slice(0, 9)
@@ -767,16 +853,16 @@ function sessions() {
       ) +
       (rows.length
         ? panel(
-            q.value ? "Best recent matches" : "Recent chats",
+            q.value ? "Recent matches" : "Recent chats",
             rows
               .slice(0, 5)
               .map((r) => row(r))
               .join(""),
           )
         : "") +
-      '<div class="flex">' +
-      btn("all-chats", "Browse all chats", "", "primary") +
-      btn("switch-app", "Choose another app") +
+      '<div class="flex resultActions">' +
+      btn("all-chats", q.value ? "Show all matches" : "Browse all chats") +
+      btn("switch-app", "Change accounts") +
       (q.value.length >= 3 ? btn("full", "Search inside chats") : "") +
       "</div>"
     );
@@ -787,9 +873,9 @@ function sessions() {
     heading(
       names[page],
       time
-        ? "Follow a topic across tools. Similarity is a suggestion, not a confirmed link."
+        ? "Search for a topic, then follow it by date across apps. Similar titles can belong to different conversations."
         : db.private
-          ? "Search titles, projects, session IDs and recent messages."
+          ? "Search for a word you remember. Choose History to include older conversations."
           : "Open a conversation to read it or assign a project.",
       time
         ? btn("sort", reverse ? "Oldest first ↑" : "Newest first ↓")
@@ -798,7 +884,7 @@ function sessions() {
           : db.tour
             ? btn("nav", "Return to tour", "home")
             : db.demo
-              ? btn("pick-apps", "Choose an app", "", "primary")
+              ? btn("pick-apps", "Choose accounts", "", "primary")
               : btn("nav", "Manage apps", "connectors"),
     ) +
     (!time && !related && !q.value && !db.tour
@@ -901,21 +987,110 @@ function sessions() {
         ? btn("reset", "Clear results")
         : btn(
             "nav",
-            time ? "Sessions" : "Timeline",
+            time ? "Conversations" : "Timeline",
             time ? "sessions" : "timeline",
             "link",
           ),
     )
   );
 }
+function organizeOverview() {
+  const b = db.batch,
+    unassigned = active.filter((r) => r.project === "Unassigned").length;
+  const entry = (title, info, action, label, key = "", main = false) =>
+    line(title, info, btn(action, label, key, main ? "primary" : "secondary"));
+  const choices = db.demo
+    ? entry(
+        "Start with your conversations",
+        "Check for chats without a project and older chats to archive. Only accounts you authorize are read.",
+        "organize-connect",
+        "Review conversations",
+        "",
+        true,
+      )
+    : entry(
+        num(b.suggestions.length) + " suggested project matches",
+        db.projectReady
+          ? "Check the proposed project for each conversation. Labels only change in Shelf."
+          : "Set a project folder so Shelf can suggest matches.",
+        "ops-review",
+        "Review matches",
+        "assign",
+        !!b.suggestions.length,
+      ) +
+      entry(
+        num(unassigned) + " active chats without a project",
+        "Choose a project for an individual conversation.",
+        "ops-unassigned",
+        "Assign projects",
+        "",
+        !b.suggestions.length && !!unassigned,
+      ) +
+      entry(
+        num(b.archive.length) + " inactive chats eligible for archiving",
+        "Review chats inactive for more than seven days. You can find them again in Shelf under Archived.",
+        "ops-review",
+        "Review inactive",
+        "shelve",
+      ) +
+      entry(
+        "Unbloat sidebars",
+        "Keep recent work visible. Changes to an original app require a separate review.",
+        "goal",
+        "Review sidebars",
+        "tidy",
+      ) +
+      (b.undo
+        ? entry(
+            "Undo last batch",
+            "Reverse your last group of Shelf labels or archives.",
+            "ops-undo",
+            "Undo last batch",
+          )
+        : "");
+  return (
+    panel("Conversations", choices) +
+    panel(
+      "Files and project folders",
+      entry(
+        "Duplicate files",
+        "Compare the contents of files in a folder. Matching files stay in place.",
+        "ops-compare",
+        "Compare files",
+      ) +
+        entry(
+          "Working copies",
+          "Check for related Git projects. A copy may contain work you have not published.",
+          "ops-repos",
+          "Check copies",
+        ) +
+        entry(
+          "Older files",
+          "Review paths, dates and sizes without moving files.",
+          "nav",
+          "Review files",
+          "review",
+        ),
+    )
+  );
+}
 function projects() {
   return (
     heading(
-      "Projects",
-      "Open a project to see its sessions, including archived conversations.",
-      (!db.private ? btn("root", "Set project folder") : "") +
-        btn("new", icon("add") + " New project", "", "primary"),
+      "Organize",
+      "Start with conversations or check a folder. Project labels never move your files.",
+      db.projectReady
+        ? btn("new", icon("add") + " New project")
+        : btn("root", "Set project folder"),
     ) +
+    organizeOverview() +
+    (!db.private && db.projectReady
+      ? line(
+          "Default folder",
+          "Choose where to create future projects.",
+          btn("root", "Set project folder"),
+        )
+      : "") +
     '<div class="columns">' +
     panel(
       "Project folders",
@@ -926,12 +1101,16 @@ function projects() {
         )
         .join("") ||
         empty(
-          "No folder selected",
-          "Set a project folder to organize new work.",
+          db.projectReady
+            ? "No projects here yet"
+            : "Choose a home for your projects",
+          db.projectReady
+            ? "Choose New project to create your first folder."
+            : "Set a project folder before creating a project. You can still group conversations now.",
         ),
     ) +
     panel(
-      "By session",
+      "Conversations by project",
       group(
         ordered.filter(
           (r) =>
@@ -965,7 +1144,7 @@ function storage() {
     btn("nav", "Review cleanup →", "care", "link"),
   );
   html +=
-    "<p>Folder and file sizes are logical sizes. Unmonitored changes also affect free space. " +
+    "<p>File sizes can differ from space used on disk. Other apps also affect free space. " +
     num(d.errors) +
     " read errors or unavailable items.</p>";
   for (let key of ["groups", "files"])
@@ -1005,33 +1184,163 @@ const cleanName = (s) =>
       .replace("pacotes", "packages")
       .replace("conversas", "conversations"),
   );
+function protectedGroupText(group) {
+  return care.protected.includes(group)
+    ? "<br>Matching files can be included in future cleanups."
+    : "<br>Leave this group out of future cleanups.";
+}
 function cleanup() {
+  const scanned = !!care?.time;
   const rows = Object.entries(care?.rows || {}).sort(
     (a, b) => b[1].ready - a[1].ready || b[1].total - a[1].total,
   );
+  const protectedGroup = (s) => (care?.protected || []).includes(s);
+  const eligible = ([s, r]) =>
+    Object.hasOwn(db.cleanable, s) && !protectedGroup(s) && r.ready > 0;
+  const ready = rows.filter(eligible),
+    held = rows.filter(([, r]) => r.held > 0);
+  const other = rows.filter((x) => !eligible(x));
+  const total = ready.reduce((n, [, r]) => n + r.ready, 0);
+  const expiry = db.expiry
+    ? "Daily cleanup may discard quarantined files after seven days. Restore them before then."
+    : "Automatic removal is off. Files stay in quarantine until you restore them or change retention.";
+  const protect = (s) =>
+    btn("protect", protectedGroup(s) ? "Remove protection" : "Protect", s);
+  const entry = (s, info, actions) =>
+    '<div class="row"><div class="body wrap"><b>' +
+    cleanName(s) +
+    "</b><small>" +
+    info +
+    "</small></div>" +
+    actions +
+    "</div>";
+  const skipped = rows.reduce((n, [, r]) => n + (r.skip || 0), 0);
+  const errors = Math.max(
+    care?.stats?.errors || 0,
+    rows.reduce((n, [, r]) => n + (r.errors || 0), 0),
+  );
   return (
     heading(
-      "Cleanup",
-      db.expiry
-        ? "Daily cleanup may discard quarantined files after seven days."
-        : "Quarantined files stay available for recovery. Automatic expiration is off.",
-      btn("scan", "Scan now", "", "primary"),
+      "Clean up",
+      "Check known AI cache and log folders on this computer. Scanning does not move or delete files.",
+      btn(
+        "scan",
+        scanned ? "Scan again" : "Scan temporary files",
+        "",
+        ready.length ? "secondary" : "primary",
+      ),
     ) +
-    panel(
-      care?.time
-        ? size(rows.reduce((n, [, x]) => n + x.ready, 0)) +
-            " eligible · " +
-            date(care.time)
-        : "Cleanup groups",
-      rows
-        .map(
-          ([s, r]) =>
-            `<div class="row"><div class="body">${cleanName(s)}<small>${size(r.total)} total · ${size(r.ready)} eligible · ${size(r.held || 0)} quarantined · ${r.errors || 0} errors</small></div>${db.rules.includes(s) ? btn("protect", care.protected.includes(s) ? "Unprotect" : "Protect", s) + (r.ready ? btn("clean", "Quarantine", s) : "") + (r.held ? btn("restore", "Restore", s) : "") : '<span class="tag">Measure only</span>'}</div>`,
+    (!scanned
+      ? panel(
+          "How it works",
+          line(
+            "1. Scan",
+            "See which old caches and logs match a cleanup rule. No account connection needed.",
+          ) +
+            line(
+              "2. Review",
+              "Inspect a group and examples of its files. Protect anything you want to keep.",
+            ) +
+            line(
+              "3. Move to quarantine",
+              "Only after confirmation. Files are compressed on this drive, so the space recovered can be smaller than the file size.",
+            ) +
+            note(expiry),
         )
-        .join("") ||
-        empty(
-          "No readings yet",
-          "Scan to check eligible groups. A scan does not move files.",
+      : '<p class="explain">Last check · ' +
+        date(care.time) +
+        " · " +
+        size(care.free) +
+        " free on this drive at that time</p>" +
+        (errors || skipped
+          ? note(
+              "Incomplete check · " +
+                num(errors) +
+                " errors · " +
+                num(skipped) +
+                " items skipped. Results cover only the files checked.",
+            )
+          : "") +
+        panel(
+          ready.length
+            ? size(total) + " to review"
+            : "No eligible groups in this report",
+          ready.length
+            ? '<p class="explain">This is the size of eligible files, not a promise of free space. Review each group before moving it.</p>' +
+                ready
+                  .map(([s, r], i) =>
+                    entry(
+                      s,
+                      size(r.ready) +
+                        " eligible · at least " +
+                        db.cleanable[s] +
+                        " days old · " +
+                        size(r.total) +
+                        " total",
+                      protect(s) +
+                        btn(
+                          "clean",
+                          "Review files",
+                          s,
+                          i === 0 ? "primary" : "secondary",
+                        ),
+                    ),
+                  )
+                  .join("")
+            : '<p class="explain">Scan again to check for changes or inspect a folder below.</p>',
+        ) +
+        panel(
+          "Quarantine · " + size(held.reduce((n, [, r]) => n + r.held, 0)),
+          note(expiry) +
+            (held
+              .map(([s, r]) =>
+                entry(
+                  s,
+                  size(r.held) + " stored on this drive",
+                  db.rules.includes(s)
+                    ? btn("restore", "Restore", s)
+                    : "Review manually",
+                ),
+              )
+              .join("") ||
+              '<p class="explain">No quarantined files reported.</p>'),
+        ) +
+        '<details class="advanced tools"><summary>Protected and other folders (' +
+        other.length +
+        ")</summary>" +
+        other
+          .map(([s, r]) =>
+            entry(
+              s,
+              size(r.total) +
+                " total · " +
+                (protectedGroup(s)
+                  ? "Protected"
+                  : Object.hasOwn(db.cleanable, s)
+                    ? "No eligible files"
+                    : "Measured only") +
+                (r.errors ? " · " + r.errors + " errors" : ""),
+              db.rules.includes(s) ? protect(s) : "",
+            ),
+          )
+          .join("") +
+        "</details>") +
+    panel(
+      "What else is taking up space?",
+      line(
+        "Duplicate files",
+        "Compare a folder without removing any files.",
+        btn("ops-compare", "Compare files"),
+      ) +
+        line(
+          "Folder sizes",
+          "Inspect a folder for large files and items to keep.",
+          btn("ops-folder", "Inspect folder"),
+        ) +
+        line(
+          "Disk usage",
+          "Review changes over time.",
+          btn("nav", "View storage", "storage"),
         ),
     )
   );
@@ -1041,7 +1350,7 @@ function review() {
   return (
     heading(
       "File review",
-      "Read-only candidates. Age alone cannot tell you whether a file is safe to delete.",
+      "Review older files by path, size and age. Nothing on this page moves or deletes them.",
       db.private
         ? btn("review", "Load latest report")
         : btn("report", "Open report") +
@@ -1057,9 +1366,31 @@ function review() {
           ([p, k, n, d]) =>
             `<div class="row"><div class="body" style="overflow-wrap:anywhere">${esc(p)}<small>${esc(k)} · ${esc(d)} days old</small></div>${size(n)}</div>`,
         )
-        .join("") || empty(report ? "No candidates" : "Load a report to begin"),
+        .join("") ||
+        empty(
+          report
+            ? "No candidates"
+            : db.private
+              ? "Load the latest report to begin"
+              : "Inspect a folder or open a previous report",
+        ),
       rows.length > limit ? btn("more", "Show more") : "",
     )
+  );
+}
+function linePanelForFiles() {
+  return panel(
+    "Individual conversations",
+    line(
+      "Back up one file",
+      "Choose a chat transcript in JSONL format.",
+      btn("save", "Back up file"),
+    ) +
+      line(
+        "Find a saved file",
+        "Open the encrypted backup folder to list earlier copies below.",
+        btn("vault", "Open backup folder"),
+      ),
   );
 }
 function vault() {
@@ -1067,16 +1398,33 @@ function vault() {
     heading(
       "Backups",
       db.private
-        ? "Restore an archive into a separate local folder."
-        : "Use a trusted Restic executable and an encrypted repository.",
+        ? "Request a new copy of your history or restore an archive to a separate folder."
+        : "Back up a project folder or recover a separate copy. Keep the password off this computer.",
       db.private
-        ? btn("key", "Recovery key") +
-            btn("backup", "Request backup", "", "primary")
-        : btn("vault", "Open repository") +
-            btn("save", "Back up file", "", "primary"),
+        ? btn("backup", "Request backup", "", "primary") +
+            btn("key", "Recovery key")
+        : btn("ops-save", "Protect folder", "", "primary") +
+            btn("ops-list", "Recover folder"),
     ) +
     panel(
-      db.private ? "Remote archives" : "Snapshots",
+      db.private ? "Project folders" : "Before you start",
+      line(
+        "Check backup space",
+        "Compare the space you need with the space available.",
+        btn("ops-capacity", "Check space"),
+      ) +
+        (db.private
+          ? line(
+              "Encrypted folder backup",
+              "Use Restic to save or restore a project separately from your chat history.",
+              btn("ops-save", "Protect folder") +
+                btn("ops-list", "Recover folder"),
+            )
+          : ""),
+    ) +
+    (db.private ? "" : linePanelForFiles()) +
+    panel(
+      db.private ? "Remote archives" : "Saved conversation files",
       db.private
         ? db.archives
             .map(
@@ -1091,8 +1439,8 @@ function vault() {
             )
             .join("") ||
             empty(
-              "No repository open",
-              "Select a repository to see available snapshots.",
+              "No file backups loaded",
+              "Choose Open backup folder above to see saved conversations.",
             ),
     )
   );
@@ -1102,7 +1450,7 @@ function pageHelp(k) {
     return {
       home: [
         "Explore Shelf with fictional conversations.",
-        "Choose Sessions, then open a sample title.",
+        "Choose Conversations, then open a sample title.",
         "Close the tour to reset the examples.",
       ],
       sessions: [
@@ -1120,13 +1468,13 @@ function pageHelp(k) {
     settings: [
       "Choose how Shelf works.",
       "Open Connected apps to manage your conversations or Advanced settings to change the plan.",
-      "Opening this page changes nothing.",
+      "Open a section to review your choices before making changes.",
     ],
     home: [
       "Decide where to start.",
       db.demo
-        ? "Select Choose an app, check the account you used and select Show my chats."
-        : "Open Sessions to resume work or Storage to investigate disk usage.",
+        ? "Search by topic. Choose the accounts Shelf can read when asked."
+        : "Open Conversations to resume work or Storage to investigate disk usage.",
       db.demo
         ? "Try a sample chat opens an isolated tour. Your workspace stays separate."
         : "Opening a section alone does not archive conversations.",
@@ -1134,13 +1482,13 @@ function pageHelp(k) {
     discovery: [
       "Choose what Shelf can see.",
       "Scan this computer, select a device, drives and app profiles, then review the folders and schedule. Save the plan.",
-      "Saving remembers your choices. Use Connectors to load conversations. Backups and daily jobs need separate actions.",
+      "Saving remembers your choices. Use Connected apps to load conversations. Backups and daily jobs need separate actions.",
     ],
     sessions: [
       "Find a conversation and decide what to do with it.",
       "Search for a few words. Try History for older chats. Open a title to read it or check where it will reopen.",
       db.private
-        ? "Change project updates a Shelf label. Actions under Original app affect that app. For practice, go to Connectors → Open portable library → Sessions → Test safely."
+        ? "Change project updates a Shelf label. Actions under Original app affect that app. For practice, go to Connected apps → Open portable library → Conversations → Test safely."
         : "Quiet hides older items in Shelf. Test safely uses examples. Choose apps starts a separate review before you can archive in the original app.",
     ],
     timeline: [
@@ -1150,7 +1498,7 @@ function pageHelp(k) {
     ],
     projects: [
       "Group conversations that belong together.",
-      "Choose Organize sessions. Review the proposed project for each title before applying labels.",
+      "Choose Review matches. Check the proposed project for each title before applying labels.",
       "Project labels change in Shelf only. Undo last batch reverses the latest assignment. Check Git copies compares working folders.",
     ],
     connectors: db.private
@@ -1162,7 +1510,7 @@ function pageHelp(k) {
       : [
           "Bring your selected histories into one search.",
           "Save profiles in Setup first. Tick Include next to each profile you want, then choose Read selected.",
-          "Check the resulting list in Sessions. Disconnect returns to Home and keeps the original files.",
+          "Check the resulting list in Conversations. Disconnect returns to Home and keeps the original files.",
         ],
     assessment: [
       "Find out what is using space before cleaning.",
@@ -1183,7 +1531,7 @@ function pageHelp(k) {
     ],
     care: [
       "Review temporary files before moving them.",
-      "Choose Scan now. Eligible means the files match a rule. Protect excludes a group. Quarantine moves eligible files aside.",
+      "Choose Scan temporary files. Eligible means the files match a rule. Protect excludes a group. Quarantine moves eligible files aside.",
       db.expiry
         ? "Automatic expiration is on. Restore files before the seven-day deadline."
         : "Expiration is off. Use Restore to bring files back. Quarantine on the same drive still uses space.",
@@ -1199,7 +1547,7 @@ function pageHelp(k) {
       "Keep a recoverable copy of your work.",
       db.private
         ? "Choose Request backup. Check the resulting archive and keep the recovery key separately."
-        : "Check backup space, then choose Protect folder. Select the Restic backup program and a destination. Keep the password separately.",
+        : "Choose Check space, then Protect folder. Select the Restic backup program and a destination. Keep the password separately.",
       "Use Recover folder to restore into an empty location and open the restored files before relying on a backup.",
     ],
   }[k];
@@ -1228,6 +1576,7 @@ function draw() {
     "firstChats",
     !!(firstResults && db.connected && page === "sessions" && !related),
   );
+  document.body.classList.toggle("topicHome", page === "home" && !db.tour);
   q.placeholder = firstResults
     ? "Search for a word you remember"
     : "Search sessions and projects";
@@ -1248,11 +1597,13 @@ function draw() {
       ["home", "sessions", "timeline"].map(nav).join("") +
       btn("tour-next", "Next steps") +
       (examplesOpen ? btn("exit-examples", "Exit examples") : "");
-  for (const item of $("nav").querySelectorAll("[data-action=nav]"))
+  for (const item of $("nav").querySelectorAll("[data-action=nav]")) {
     item.title = pageHelp(item.dataset.v)[0];
+    if (item.dataset.v === page) item.setAttribute("aria-current", "page");
+  }
   $("shortcuts").innerHTML =
-    (groups.length ? "<h4>Quick access</h4>" : "") +
-    groups
+    (!db.demo && groups.length ? "<h4>Quick access</h4>" : "") +
+    (db.demo ? [] : groups)
       .slice(0, 4)
       .map(([p], i) =>
         btn(
@@ -1266,17 +1617,24 @@ function draw() {
       .join("");
   $("foot").innerHTML =
     '<b><i class="dot pulse"></i>' +
-    (db.tour ? "Examples only" : "Local workspace") +
-    "</b><small>Session Shelf · Preview 22</small>";
+    (db.tour
+      ? "Examples only"
+      : db.demo
+        ? "No chats connected"
+        : "Local workspace") +
+    "</b><small>Session Shelf · Preview 23</small>";
   $("crumb").innerHTML =
-    "<span>" +
-    (!["care", "review", "storage", "vault", "activity", "assessment"].includes(
-      page,
-    )
-      ? "Workspace"
-      : "Maintenance") +
-    " &nbsp; / </span>" +
-    names[page];
+    ([
+      "vault",
+      "assessment",
+      "storage",
+      "activity",
+      "review",
+      "discovery",
+      "connectors",
+    ].includes(page)
+      ? btn("nav", "Settings", "settings", "link") + " / "
+      : "<span>Workspace &nbsp; / </span>") + names[page];
   if (!$("pageHelp"))
     $("crumb").insertAdjacentHTML(
       "afterend",
@@ -1284,19 +1642,14 @@ function draw() {
     );
   $("content").innerHTML =
     goalHint() +
-    (db.notice ? '<div class="notice">' + esc(db.notice) + "</div>" : "") +
-    (page === "vault"
-      ? '<div class="filters">' +
-        btn("ops-capacity", "Check backup space") +
-        btn("ops-save", "Protect folder", "", "primary") +
-        btn("ops-list", "Recover folder") +
+    (db.demo && !db.tour && ["sessions", "timeline"].includes(page)
+      ? '<div class="exampleLabel">No conversations connected. Choose accounts to begin.' +
+        (page === "sessions"
+          ? ""
+          : btn("pick-apps", "Choose accounts", "", "link")) +
         "</div>"
-      : page === "projects"
-        ? '<div class="filters">' +
-          btn("ops-review", "Organize sessions") +
-          btn("ops-repos", "Check Git copies") +
-          "</div>"
-        : "") +
+      : "") +
+    (db.notice ? '<div class="notice">' + esc(db.notice) + "</div>" : "") +
     {
       home,
       settings: preferencesPage,
@@ -1312,27 +1665,105 @@ function draw() {
       review,
       vault,
     }[page]();
+  const headingNode = $("content").querySelector("h1");
+  if (headingNode) headingNode.tabIndex = -1;
+  for (const [action, open] of [
+    ["more-filters", moreFilters],
+    ["sidebars", showSidebars],
+    ["tools", toolsVisible],
+  ]) {
+    $("content")
+      .querySelector('[data-action="' + action + '"]')
+      ?.setAttribute("aria-expanded", String(open));
+  }
 }
 function popup(html) {
   modal.innerHTML = btn("close", icon("close"), "", "close", "Close") + html;
+  const title = modal.querySelector("h2");
+  if (title) {
+    title.id ||= "dialogTitle";
+    modal.setAttribute("aria-labelledby", title.id);
+  } else modal.removeAttribute("aria-labelledby");
   if (!modal.open) modal.showModal();
   modal.scrollTop = 0;
 }
 function detail(r) {
   const edit = !["archive", "turn"].includes(r.kind);
+  const preview =
+    db.tour || (db.connected && r.source.startsWith("Claude Desktop · "));
+  const canArchive =
+    r.archived || (r.time && !r.running && Date.now() / 1000 - r.time > 604800);
   popup(
-    `<div class="flex">${mark(r.source)}${source(r.source)} · ${date(r.time)}</div><h2>${label(r.title)}</h2><p>${label(r.project)} · ${esc(r.id)}</p><p class="wrap">${esc(r.reason || "")}</p><div class="flex">${r.launch ? btn("launch", db.connected ? "Review destination" : "Open in " + source(r.destination) + " ↗", r.uid, "primary") : ""}${db.tour || (db.connected && r.source.startsWith("Claude Desktop · ")) ? "<small>Preview only</small>" : btn("read", "Read session", r.uid)}${btn("related", "Related timeline", r.uid)}${btn("copy", "Copy ID", r.uid)}</div>${continuityActions(r)}<pre id="text">${esc(r.last) || "No preview available."}</pre>${edit ? '<div class="flex">' + btn("title", "Edit title", r.uid) + btn("assign", "Change project", r.uid) + btn("hidden", r.hidden ? "Unhide" : "Hide", r.uid) + "</div><small>These edits only affect Session Shelf.</small>" : ""}${r.native ? '<section><h3>Original app</h3><div class="flex">' + btn("rename", "Rename in app", r.uid) + (r.archived || (r.time && !r.running && Date.now() / 1000 - r.time > 604800) ? btn("native", r.archived ? "Unarchive in app" : "Archive in app", r.uid) : "") + "</div></section>" : ""}`,
+    `<div class="chatSource">${mark(r.source)}${source(r.source)} · ${date(r.time)}</div>
+    <h2>${label(r.title)}</h2><p>${label(r.project)}</p>` +
+      (r.reason ? '<p class="wrap">' + esc(r.reason) + "</p>" : "") +
+      '<div class="flex">' +
+      (preview
+        ? "<small>Preview only</small>"
+        : btn("read", "Read conversation", r.uid, "primary")) +
+      (r.launch
+        ? btn(
+            "launch",
+            db.connected
+              ? "Review destination"
+              : "Open in " + source(r.destination) + " ↗",
+            r.uid,
+            preview ? "primary" : "secondary",
+          )
+        : "") +
+      "</div>" +
+      '<pre id="text" tabindex="0" aria-label="Conversation text">' +
+      (esc(r.last) || "No preview available.") +
+      "</pre>" +
+      '<details class="chatMore"><summary>More actions</summary>' +
+      btn("related", "Related timeline", r.uid) +
+      continuityActions(r) +
+      (edit
+        ? '<section><h3>Organize in Shelf</h3><small>These edits only affect Session Shelf.</small><div class="flex">' +
+          btn("assign", "Change project", r.uid) +
+          btn("title", "Edit title", r.uid) +
+          btn("hidden", r.hidden ? "Unhide" : "Hide", r.uid) +
+          "</div></section>"
+        : "") +
+      (r.native
+        ? '<section><h3>Original app</h3><small>These changes appear in the app’s sidebar.</small><div class="flex">' +
+          btn("rename", "Rename in app", r.uid) +
+          (canArchive
+            ? btn(
+                "native",
+                r.archived ? "Unarchive in app" : "Archive in app",
+                r.uid,
+              )
+            : "") +
+          "</div></section>"
+        : "") +
+      "<details><summary>Conversation ID</summary>" +
+      line("ID", r.id, btn("copy", "Copy ID", r.uid)) +
+      "</details></details>",
   );
 }
 function toast(s, wait = false) {
   clearTimeout(timer);
+  if (modal.open) {
+    $("dialogStatus")?.remove();
+    const status = document.createElement("p");
+    status.id = "dialogStatus";
+    status.className = "notice";
+    status.setAttribute("role", "status");
+    status.textContent = s;
+    modal.append(status);
+    status.scrollIntoView({ block: "nearest" });
+    if (wait) return;
+  }
   $("toast").textContent = s;
   $("toast").hidden = false;
   if (!wait) timer = setTimeout(() => ($("toast").hidden = true), 5000);
 }
 async function api(action, args = {}) {
+  $("dialogStatus")?.remove();
   busy = true;
   q.readOnly = true;
+  if ($("topic")) $("topic").readOnly = true;
   let t = setTimeout(
     () =>
       toast(
@@ -1354,8 +1785,10 @@ async function api(action, args = {}) {
     return res.value;
   } finally {
     clearTimeout(t);
+    $("dialogStatus")?.remove();
     busy = false;
     q.readOnly = false;
+    if ($("topic")) $("topic").readOnly = false;
     $("toast").hidden = true;
   }
 }
@@ -1378,7 +1811,26 @@ function confirmAction(title, description, a, v) {
       description +
       '</p><div class="flex">' +
       btn("close", "Cancel") +
-      btn("yes-" + a, "Confirm", v, "primary") +
+      btn(
+        "yes-" + a,
+        {
+          clean: "Move to quarantine",
+          restore: "Restore files",
+          protect: care?.protected?.includes(v)
+            ? "Remove protection"
+            : "Protect group",
+          key: "Show key",
+          backup: "Request backup",
+          recover: "Restore copy",
+          drive: "Restore copy",
+          root: "Choose folder",
+          native: db.rows[Number(v)]?.archived
+            ? "Unarchive in app"
+            : "Archive in app",
+        }[a] || "Confirm",
+        v,
+        "primary",
+      ) +
       "</div>",
   );
 }
@@ -1397,19 +1849,25 @@ async function act(a, v) {
     return;
   }
   if (a === "tools") {
-    toolsVisible = true;
+    toolsVisible = !toolsVisible;
     draw();
     return;
   }
+  if (a === "organize-connect" || a === "search-topic") {
+    organizeNext = a === "organize-connect";
+    return searchTopic();
+  }
   if (a === "all-chats") {
-    q.value = "";
     firstResults = false;
     draw();
     return;
   }
   if (a === "switch-app") {
+    organizeNext = false;
+    const prior = q.value;
     set(await api("connector-close"));
     reset("home");
+    q.value = prior;
     draw();
     return pickApps();
   }
@@ -1417,7 +1875,10 @@ async function act(a, v) {
     modal.close();
     return act("nav", "connectors");
   }
-  if (a === "pick-apps") return pickApps();
+  if (a === "pick-apps") {
+    organizeNext = page === "projects";
+    return pickApps();
+  }
   if (a === "open-apps") return openApps();
   if (a === "go-setup") {
     modal.close();
@@ -1499,15 +1960,15 @@ async function act(a, v) {
         note(
           examplesOpen
             ? "Exit examples to return to your own workspace."
-            : "Open Session Shelf 22 from Start to connect your own apps.",
+            : "Open Session Shelf 23 from Start to connect your own apps.",
         ) +
         line(
           "Discover",
-          "Scan this computer to list tools and drives. Save only the profiles you intend to inspect.",
+          "Exit examples and choose the app you used. Select the account you want to read.",
         ) +
         line(
           "Read",
-          "Open Connectors and select supported local profiles. You can also import a copy of a JSONL transcript.",
+          "Choose accounts to see its chats, or use More options to import a file.",
         ) +
         line(
           "Protect",
@@ -1557,6 +2018,18 @@ async function act(a, v) {
     reset("care");
     care = scan;
   } else if (a === "nav" || a === "reset" || a === "all") {
+    if (
+      a === "nav" &&
+      !related &&
+      ((page === "sessions" && v === "timeline") ||
+        (page === "timeline" && v === "sessions"))
+    ) {
+      page = v;
+      firstResults = showSidebars = false;
+      $("scroll").scrollTop = 0;
+      draw();
+      return;
+    }
     const previous = filter;
     reset(a === "all" ? "sessions" : a === "reset" ? page : v);
     if (a === "all") filter = previous;
@@ -1630,7 +2103,9 @@ async function act(a, v) {
           : a === "title"
             ? "Edit local title"
             : "Change project") +
-        '</h2><input class="field" id="value" maxlength="' +
+        '</h2><label for="value">' +
+        (a === "assign" ? "Project name in Shelf" : "Conversation title") +
+        '</label><input class="field" id="value" maxlength="' +
         (a === "rename" ? 120 : 180) +
         '" value="' +
         esc(
@@ -1682,15 +2157,15 @@ async function act(a, v) {
     if (a === "root" && !approved)
       return confirmAction(
         "Set project folder?",
-        "Choose a trusted folder. Work, Personal, Infrastructure, Lab and Archive subfolders will be created.",
+        "Choose where new projects will live. Shelf will create Work, Personal, Infrastructure, Lab and Archive folders there.",
         a,
         v,
       );
     if (a === "new" && !approved)
       return popup(
         "<h2>New project</h2><p>Use lowercase letters, numbers and hyphens." +
-          (db.private ? "" : " Set your project folder first.") +
-          '</p><input class="field" placeholder="project-name" id="value"><div class="flex"><select id="category"><option>Work</option><option>Personal</option><option>Infrastructure</option><option>Lab</option></select>' +
+          " A new folder will be created in the category you choose." +
+          '</p><label for="value">Project name</label><input class="field" placeholder="project-name" id="value"><div class="flex"><label for="category">Category</label><select id="category"><option>Work</option><option>Personal</option><option>Infrastructure</option><option>Lab</option></select>' +
           btn("yes-new", "Create project", "", "primary") +
           "</div>",
       );
@@ -1717,10 +2192,20 @@ async function act(a, v) {
       if (!plan.files) return toast("No eligible files. Refresh the scan.");
       return confirmAction(
         "Quarantine " + num(plan.files) + " files?",
-        esc(cleanName(v)) +
+        cleanName(v) +
           " · " +
           size(plan.bytes) +
-          " · sample paths below. Local content hashes are checked again before moving files. Changed files will be skipped.<br>" +
+          "<br>Only files matching this rule and at least " +
+          db.cleanable[v] +
+          " days old will move to compressed storage on this drive. Changed files will be skipped. " +
+          (db.expiry
+            ? "Restore them within seven days before automatic removal."
+            : "Automatic removal is off. Use Restore to bring them back.") +
+          "<br><br>Showing " +
+          plan.paths.length +
+          " of " +
+          num(plan.files) +
+          " paths. This review expires in 10 minutes.<br>" +
           plan.paths.map(esc).join("<br>"),
         a,
         v,
@@ -1735,7 +2220,10 @@ async function act(a, v) {
           restore: "Restore group?",
           clean: "Move eligible files to quarantine?",
         }[a],
-        cleanName(v),
+        cleanName(v) +
+          (a === "restore"
+            ? "<br>Return available files to their original locations and protect this group from future cleanup. Existing files will not be overwritten."
+            : protectedGroupText(v)),
         a,
         v,
       );
@@ -1744,17 +2232,32 @@ async function act(a, v) {
       group: v || null,
       token: a === "clean" ? cleanToken : undefined,
     });
+    if (a === "restore") {
+      draw();
+      return popup(
+        "<h2>Restore results</h2>" +
+          note(
+            size(care.stats.restored || 0) +
+              " restored · " +
+              num(care.stats.conflicts || 0) +
+              " conflicts · " +
+              num(care.stats.errors || 0) +
+              " errors",
+          ) +
+          btn("close", "Done"),
+      );
+    }
     if (a === "clean") {
       cleanToken = null;
       draw();
       return popup(
         "<h2>Quarantine results</h2>" +
           note(
-            care.stats.count +
-              " held · " +
-              care.stats.skipped +
+            (care.stats.count || 0) +
+              " files moved to quarantine · " +
+              (care.stats.skipped || 0) +
               " skipped · " +
-              care.stats.errors +
+              (care.stats.errors || 0) +
               " errors. Observed change in free space " +
               size(care.delta) +
               ". Other programs can affect this reading.",
@@ -1764,18 +2267,30 @@ async function act(a, v) {
   } else if (a === "vault" || a === "save") {
     if (!approved)
       return popup(
-        "<h2>Encrypted repository</h2><p>Select your trusted Restic executable, then the repository folder." +
+        "<h2>Conversation backups</h2><p>Choose your trusted copy of restic.exe, then the folder that holds your encrypted backups." +
           (a === "save"
             ? " Select a JSONL session file to save. Keep your password separately."
             : "") +
-          '</p><input type="password" id="value" class="field" placeholder="Password">' +
+          '</p><label for="value">Backup password</label><input type="password" id="value" class="field" autocomplete="off">' +
           (a === "save"
-            ? '<input class="field" type="password" id="repeat" placeholder="Repeat password">'
+            ? '<label for="repeat">Confirm password</label><input class="field" type="password" id="repeat" autocomplete="off">'
             : "") +
           btn("yes-" + a, "Continue", "", "primary"),
       );
-    if (!value || (a === "save" && value !== $("repeat").value))
-      throw Error("Password mismatch");
+    if (!value || (a === "save" && value !== $("repeat").value)) {
+      $("error")?.remove();
+      const field = $(value ? "repeat" : "value");
+      field.insertAdjacentHTML(
+        "beforebegin",
+        '<p class="notice" id="error" role="alert">' +
+          (value
+            ? "The passwords don’t match."
+            : "Enter the backup password.") +
+          "</p>",
+      );
+      field.focus();
+      return;
+    }
     modal.close();
     snaps = (await api("vault", { password: value, save: a === "save" })) || [];
   } else if (["drive", "recover", "key", "backup"].includes(a)) {
@@ -1795,12 +2310,14 @@ async function act(a, v) {
       index: uid,
       snapshot: v,
     });
-    if (result && a !== "key")
+    if (result && a !== "key") {
+      modal.close();
       toast(
         a === "backup"
           ? "Backup requested. Completion has not been verified."
           : "Restored to " + result,
       );
+    }
   }
   modal.close();
   draw();
@@ -1814,8 +2331,9 @@ function fail(e) {
     $("error")?.remove();
     modal.insertAdjacentHTML(
       "beforeend",
-      '<p class="notice" id="error">' + msg + "</p>",
+      '<p class="notice" role="alert" id="error">' + msg + "</p>",
     );
+    $("error").scrollIntoView({ block: "nearest" });
   } else if (!db)
     $("content").innerHTML =
       empty("Workspace unavailable", msg) + btn("refresh", "Retry");
@@ -1826,18 +2344,45 @@ modal.onclose = () => {
 };
 document.addEventListener("click", (e) => {
   let b = e.target.closest("[data-action]");
-  if (b) act(b.dataset.action, b.dataset.v).catch(fail);
+  if (!b) return;
+  const previousPage = page;
+  const keyboard = e.detail === 0;
+  act(b.dataset.action, b.dataset.v)
+    .then(() => {
+      if (!keyboard || modal.open || document.activeElement !== document.body)
+        return;
+      if (previousPage !== page)
+        $("content").querySelector("h1")?.focus({ preventScroll: true });
+      else if (["more-filters", "sidebars", "tools"].includes(b.dataset.action))
+        $("content")
+          .querySelector('[data-action="' + b.dataset.action + '"]')
+          ?.focus();
+    })
+    .catch(fail);
 });
 document.addEventListener("keydown", (e) => {
   if (e.ctrlKey && e.key.toLowerCase() === "k" && !modal.open) {
     e.preventDefault();
-    if (document.body.classList.contains("firstVisit"))
-      return act("pick-apps").catch(fail);
+    if ($("topic")) {
+      $("topic").focus();
+      $("topic").select();
+      return;
+    }
     q.focus();
     q.select();
   }
-  if (e.key === "Enter" && e.target === q)
-    document.querySelector("#content .row button.body")?.click();
+  if (e.key !== "Enter" || e.isComposing || modal.open) return;
+  if (e.target === $("topic")) {
+    e.preventDefault();
+    if (!e.repeat) act("search-topic").catch(fail);
+  } else if (e.target === q) {
+    e.preventDefault();
+    if (!e.repeat && !busy)
+      document.querySelector("#content .row button.body")?.click();
+  }
+});
+document.addEventListener("input", (e) => {
+  if (e.target.id === "topic") q.value = e.target.value;
 });
 q.oninput = () => {
   if (!db || busy) return;

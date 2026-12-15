@@ -32,14 +32,14 @@ function sidebarPanel() {
   }
   if (!state.available)
     return line(
-      "Automatic sidebar",
+      "In Shelf only",
       "Select a local T3 or Claude Desktop profile to preview the recent view.",
-      btn("nav", "Connectors", "connectors"),
+      btn("nav", "Connected apps", "connectors"),
     );
   return panel(
-    "Automatic sidebar",
+    "In Shelf only",
     line(
-      state.enabled ? "On · this profile selection" : "Off · preview only",
+      state.enabled ? "On · older chats move to Quiet" : "Off · keep all chats visible",
       state.eligible.length +
         " conversations " +
         (state.enabled ? "in Quiet" : "eligible") +

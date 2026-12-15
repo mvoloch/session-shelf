@@ -212,7 +212,7 @@ class Workspace:
             r.pop("workspacePath",None)
             result.append(dict(r,uid=i,time=t or 0,last=str(r.get('last') or '')[:360]))
         expiry=not self.tour and cleanup.read_json(self.care/'retention.json',{}).get('expire_after_days')==7
-        response=dict(sidebar=policy,connected=bool(self.library),destinations=settings.get('backupDestinations',[]),needsSetup=not self.tour and not self.private and not (discovery.STATE/'plan.json').exists(),tour=self.tour,batch=batch,expiry=expiry,rules=list(cleanup.RULES),rows=result,version=self.version,folders=dirs,private=bool(self.private),
+        response=dict(sidebar=policy,connected=bool(self.library),destinations=settings.get('backupDestinations',[]),needsSetup=not self.tour and not self.private and not (discovery.STATE/'plan.json').exists(),tour=self.tour,batch=batch,expiry=expiry,rules=list(cleanup.RULES),cleanable={k:v[2] for k,v in cleanup.RULES.items() if not v[1].endswith("_once")},rows=result,version=self.version,folders=dirs,projectReady=bool(self.private or self.root),private=bool(self.private),
                       demo=self.demo,notice=self.private.notice if self.private else self.notice,
                       disk=None if self.tour else disk_info(self.growth),topics=self.topics.suggestions())
         if self.private:response['archives']=self.private.archives()

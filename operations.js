@@ -6,13 +6,23 @@ function assessmentView() {
   return (
     heading(
       "Assessment",
-      "Read file metadata first. Occupied space is not a savings estimate.",
+      "Inspect one folder or scan the locations in your saved plan. Scans leave your files in place.",
       btn("nav", "Setup", "discovery") +
-        btn("ops-run", "Assess sources", "", "primary"),
+        btn(
+          "ops-run",
+          "Assess sources",
+          "",
+          ops.selected.length ? "primary" : "secondary",
+        ),
     ) +
     '<div class="filters">' +
     btn("ops-local", "Scan selected local drives") +
-    btn("ops-folder", "Inspect folder") +
+    btn(
+      "ops-folder",
+      "Inspect folder",
+      "",
+      ops.selected.length ? "secondary" : "primary",
+    ) +
     btn("ops-compare", "Compare file contents") +
     btn("ops-repos", "Check Git copies") +
     "</div>" +
@@ -137,8 +147,8 @@ function activityView() {
   const s = ops.settings;
   return (
     heading(
-      "Activity",
-      "Job history stays on this computer. Pausing stops new scans and folder backups.",
+      "Scheduled checks",
+      "See when checks ran and what needs attention. Pausing stops new scans and folder backups.",
       btn("ops-settings", s.paused ? "Resume jobs" : "Pause jobs", "pause") +
         btn("ops-schedule", "Daily assessment"),
     ) +
@@ -150,7 +160,7 @@ function activityView() {
         )
       : "") +
     panel(
-      "Coordinator",
+      "Scan schedule",
       line(
         s.paused
           ? "Paused"
@@ -202,7 +212,7 @@ function batchReview(mode) {
     assign = mode === "assign",
     items = assign ? b.suggestions : b.archive.map((uid) => ({ uid }));
   popup(
-    '<h2>Organize sessions</h2><div class="filters">' +
+    '<h2>Organize conversations</h2><div class="filters">' +
       btn(
         "ops-review",
         "Project suggestions · " + b.suggestions.length,
@@ -220,27 +230,152 @@ function batchReview(mode) {
       note(
         "Changes only affect Shelf. " +
           (assign
-            ? "Check the evidence before accepting a match."
-            : "Only conversations with confirmed activity older than 168 hours qualify. Shelved conversations stay in Archived."),
+            ? "Check the project beside each title before assigning it. Files stay in place."
+            : "Only chats inactive for more than seven full days qualify. Find them again in Archived."),
       ) +
       (items.length
-        ? "<p>Choose up to 200 conversations.</p>" +
+        ? '<label class="batchFind">Find a conversation or project<input type="search" id="matchFilter" placeholder="Filter this list"></label><div class="batchList">' +
           items
             .map((x) => {
               let r = db.rows[x.uid];
               return `<label class="row"><input type="checkbox" data-choice="${x.uid}"><span class="body wrap">${esc(r.title)}<small>${esc(source(r.source))} · ${esc(assign ? x.project + " · " + x.reason + " (" + x.confidence + ")" : date(r.last_activity))}</small></span></label>`;
             })
             .join("") +
+          '</div><p id="batchCount" role="status">No conversations selected. Choose up to 200.</p>' +
           btn(
             "ops-batch",
-            assign ? "Assign selected" : "Shelve selected",
+            assign ? "Assign selected in Shelf" : "Archive selected in Shelf",
             mode,
             "primary",
           )
-        : note("No eligible matches.")) +
+        : empty(
+            assign ? "No project suggestions" : "No inactive chats to shelve",
+            assign
+              ? "Open a conversation and select More actions, then Change project."
+              : "Recent conversations stay visible.",
+          )) +
       btn("ops-unassigned", "Review unassigned individually"),
   );
 }
+document.addEventListener("input", (e) => {
+  if (e.target.id !== "matchFilter" && !e.target.matches("[data-choice]"))
+    return;
+  const query = fold($("matchFilter").value.trim());
+  let selected = 0,
+    visible = 0;
+  for (const input of modal.querySelectorAll("[data-choice]")) {
+    const row = input.closest("label");
+    row.hidden = !input.checked && !fold(row.textContent).includes(query);
+    if (!row.hidden) visible++;
+    if (input.checked) selected++;
+  }
+  $("batchCount").textContent =
+    visible +
+    " shown · " +
+    selected +
+    " selected (up to 200). Selected chats stay visible.";
+});
+function backupDialog(action, snapshot) {
+  const save = action === "ops-save",
+    browse = action === "ops-list";
+  const title = save
+    ? "Back up a folder"
+    : browse
+      ? "Find a backup"
+      : "Restore a copy";
+  const purpose = save
+    ? "Save an encrypted copy on a separate drive. Close the project and review sensitive files first."
+    : browse
+      ? "See available backups by date. This step won’t restore any files."
+      : "Your files will go into a new folder. The originals stay in place.";
+  const field = (id, label) =>
+    `<label for="${id}">${label}</label><input class="field" type="password" id="${id}" aria-describedby="backupHint" autocomplete="off">`;
+  popup(
+    `<h2>${title}</h2><p>${purpose}</p>` +
+      (db.destinations?.length
+        ? '<label for="repository">Backup location</label> <select id="repository"><option value="">Choose a folder in the next step</option>' +
+          db.destinations
+            .map((p) => `<option value="${esc(p)}">${esc(p)}</option>`)
+            .join("") +
+          "</select>"
+        : "") +
+      '<p id="backupHint">' +
+      (save
+        ? "For a new backup, choose a password and keep it somewhere safe off this computer. For an existing backup, use its original password."
+        : "Enter the password you used when creating the backup.") +
+      "</p>" +
+      field("secret", "Backup password") +
+      (save ? field("again", "Confirm password") : "") +
+      '<div id="backupError" role="alert"></div>' +
+      "<b>What happens next</b><ol><li>Choose your trusted copy of restic.exe, the tool that encrypts and checks backups.</li>" +
+      '<li id="pickBackup">' +
+      (save
+        ? "Select an empty folder for a new backup or an existing backup folder."
+        : "Select the folder containing your backup.") +
+      "</li>" +
+      (browse
+        ? ""
+        : "<li>" +
+          (save
+            ? "Choose the project folder to start the backup."
+            : "Choose where to create the restored folder. Recovery starts immediately.") +
+          "</li>") +
+      '</ol><div class="flex">' +
+      btn("yes-" + action, "Choose Restic…", snapshot, "primary") +
+      btn("close", "Cancel") +
+      "</div>",
+  );
+  if ($("repository"))
+    $("repository").onchange = () => {
+      $("pickBackup").hidden = !!$("repository").value;
+    };
+  $("secret").focus();
+}
+
+function backupResult(result, save) {
+  const heading = save ? "Backup verified" : "Copy restored and verified";
+  const partial = save
+    ? "Some items were left out"
+    : "Restored from a partial backup";
+  const skipped = result.skipped;
+  popup(
+    "<h2>" +
+      (result.complete ? heading : partial) +
+      "</h2>" +
+      line(
+        save ? result.repository : result.path,
+        result.files + " files · " + size(result.bytes),
+      ) +
+      (skipped.length
+        ? note(
+            skipped.length +
+              " exclusions in this backup. Keep the original folder.",
+          ) +
+          "<details><summary>Review excluded items" +
+          (skipped.length > 50 ? " (first 50)" : "") +
+          "</summary>" +
+          skipped
+            .slice(0, 50)
+            .map((x) => line(x.path, x.reason))
+            .join("") +
+          "</details>"
+        : "") +
+      "<p>" +
+      (save
+        ? "Keep the originals. Try restoring a copy and open the files you need."
+        : "Open the restored files to check that you have what you need.") +
+      "</p>" +
+      "<details><summary>Backup details</summary>" +
+      line("Original folder", result.source) +
+      line("Backup ID", result.snapshot) +
+      "</details>" +
+      '<div class="flex">' +
+      (save ? btn("ops-list", "Find a backup to restore") : "") +
+      btn("close", "Done", "", "primary") +
+      "</div>",
+  );
+}
+
 async function handleOps(a, v, approved) {
   if (a === "ops-page") {
     ops = await api("ops-dashboard");
@@ -272,7 +407,7 @@ async function handleOps(a, v, approved) {
           ) +
           c.warnings.map(note).join("") +
           note(
-            "Allow extra space for overhead. Separate paths cannot prove physical independence. Keep one recovery copy off-site and the key elsewhere.",
+            "Leave extra space. Two folders may share one drive. Keep a backup elsewhere and store the password separately.",
           ) +
           btn("ops-save", "Protect folder"),
       );
@@ -299,9 +434,20 @@ async function handleOps(a, v, approved) {
       return toast("Choose between 1 and 200 conversations.");
     set(await api(a, { ids, mode: v, token: db.batch.undo }));
     modal.close();
-    reset("sessions");
+    reset("projects");
     draw();
-    toast("Shelf updated. Original conversations are unchanged.");
+    popup(
+      "<h2>" +
+        (a === "ops-undo"
+          ? "Last batch undone"
+          : num(ids.length) +
+            (v === "assign" ? " assigned to projects" : " archived in Shelf")) +
+        "</h2><p>Your original chats and files are unchanged.</p>" +
+        btn("close", "Done", "", "primary") +
+        (a === "ops-batch" && db.batch.undo
+          ? btn("ops-undo", "Undo this batch")
+          : ""),
+    );
     return;
   }
   if (a === "ops-schedule") return setupAction("setup-task", "", false);
@@ -320,80 +466,42 @@ async function handleOps(a, v, approved) {
   }
   if (["ops-save", "ops-list", "ops-restore"].includes(a)) {
     const save = a === "ops-save";
-    if (!approved)
-      return popup(
-        "<h2>" +
-          (save
-            ? "Protect a folder"
-            : a === "ops-list"
-              ? "Browse recovery copies"
-              : "Recover to a new folder") +
-          "</h2>" +
-          (db.destinations?.length
-            ? '<label>Backup folder (repository) <select id="repository"><option value="">Choose a backup location</option>' +
-              db.destinations
-                .map(
-                  (p) =>
-                    '<option value="' + esc(p) + '">' + esc(p) + "</option>",
-                )
-                .join("") +
-              "</select></label>"
-            : "") +
-          note(
-            "Choose the Restic backup app and where its backup files are stored. Restic is the program that makes and checks backups. A repository is the folder where it keeps them. Each saved snapshot is a restore point from one backup run. " +
-              (save
-                ? "Finally select a closed project folder. Use a separate drive with enough space. Store the backup password somewhere safe, separate from this computer. Review sensitive files first. Exclusions can leave a partial backup."
-                : a === "ops-list"
-                  ? "Only checked restore points appear."
-                  : "Finally select the destination parent folder."),
-          ) +
-          '<input class="field" type="password" id="secret" placeholder="Backup password" autocomplete="off">' +
-          (save
-            ? '<input class="field" type="password" id="again" placeholder="Repeat backup password">'
-            : "") +
-          btn("yes-" + a, "Choose Restic and repository", v, "primary"),
-      );
+    if (!approved) return backupDialog(a, v);
     const destination = $("repository")?.value;
     const password = $("secret").value;
-    if (!password || (save && password !== $("again").value))
-      return toast("Check the repository password.");
+    if (!password || (save && password !== $("again").value)) {
+      const field = $(password ? "again" : "secret");
+      $("backupError").innerHTML = note(
+        password
+          ? "The passwords don’t match. Enter the same password in both fields."
+          : "Enter your backup password to continue.",
+      );
+      field.focus();
+      field.select();
+      return;
+    }
     modal.close();
     modal.innerHTML = "";
     const result = await api(a, { password, destination, snapshot: v });
-    if (!result) return;
+    if (!result) return backupDialog(a, v);
     if (a === "ops-list")
       return popup(
-        "<h2>Saved restore points</h2>" +
-          (result
-            .map((x) =>
-              line(
-                date(x.time),
-                x.snapshot,
-                btn("ops-restore", "Restore", x.snapshot),
-              ),
-            )
-            .join("") || note("No checked restore points found.")),
+        "<h2>Choose a backup</h2>" +
+          (result.length
+            ? "<p>Newest first. You’ll choose a new location before any files are restored.</p>" +
+              result
+                .map((x) =>
+                  line(
+                    date(x.time),
+                    "Backup ID · " + x.snapshot,
+                    btn("ops-restore", "Review restore", x.snapshot),
+                  ),
+                )
+                .join("")
+            : "<p>No verified backups found here. Check your drive and choose the folder where you saved the backup.</p>" +
+              btn("ops-list", "Try another location", "", "primary")),
       );
-    return popup(
-      "<h2>" +
-        (result.complete ? "Verified" : "Partial · review exclusions") +
-        "</h2>" +
-        line(
-          result.path || result.source,
-          result.files +
-            " files · " +
-            size(result.bytes) +
-            " · " +
-            result.snapshot,
-        ) +
-        note(
-          result.skipped.length +
-            " exclusions. Keep originals until independent recovery is proven.",
-        ) +
-        "<pre>" +
-        esc(JSON.stringify(result.skipped.slice(0, 50), null, 2)) +
-        "</pre>",
-    );
+    return backupResult(result, save);
   }
   if (!approved && ["ops-compare", "ops-local"].includes(a))
     return confirmAction(

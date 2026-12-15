@@ -15,7 +15,7 @@ function originalQuestion(saved) {
     "Original sidebars",
     line(
       "Would you like to unbloat your Codex or Claude sidebar too?",
-      "Optional · Off by default. Archive selected inactive conversations in the original app. Your files and messages are kept.",
+      "In the original app · Off by default. Review older chats before archiving. Messages stay available. Test safely uses fictional chats.",
     ) +
       '<div class="filters">' +
       btn("original-skip", "Not now") +

@@ -18,6 +18,57 @@ except ImportError:
 @unittest.skipUnless(sync_playwright and Path('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe').exists(),
                      'Requires Windows Edge and Playwright')
 class OnboardingTest(unittest.TestCase):
+    def test_cleanup_review_restore(self):
+        import cleanup, os, time
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(patch.object(Path, 'home', return_value=root))
+        self.enterContext(patch.object(discovery, 'STATE', root/'discovery'))
+        self.enterContext(patch.object(jobs, 'ROOT', root/'jobs'))
+        folder = root / next(v[0] for v in cleanup.RULES.values() if v[1]=='log')
+        folder.mkdir(parents=True)
+        old = folder/'main1.log'
+        old.write_bytes(b'old' * 1000)
+        untouched = folder/'family.png'
+        untouched.write_bytes(b'protected')
+        recent = folder/'main2.log'
+        recent.write_bytes(b'recent')
+        stamp=time.time()-10*86400
+        for file in [old,untouched]:
+            os.utime(file,(stamp,stamp))
+        bridge = shell_app.Bridge(None)
+        pw = self.enterContext(sync_playwright())
+        browser = pw.chromium.launch(channel='msedge',headless=True)
+        self.addCleanup(browser.close)
+        page = browser.new_page(viewport={'width':860,'height':590})
+        page.set_default_timeout(6000)
+        page.expose_function('desktopCall', bridge.call)
+        page.set_content(shell_app.page())
+        page.evaluate("window.pywebview={api:{call:window.desktopCall}};window.dispatchEvent(new Event('pywebviewready'))")
+        page.wait_for_function("window.ready && !busy")
+        def click(action):
+            page.locator('[data-action="'+action+'"]').first.click()
+            page.wait_for_function('!busy')
+        self.assertTrue(page.evaluate("Array.from(document.querySelectorAll('.mainTask')).every(b=>b.scrollWidth<=b.clientWidth+1)"))
+        page.locator('.mainTask[data-v=care]').click()
+        click('scan')
+        click('clean')
+        page.locator('dialog').get_by_text('main1.log',exact=False).first.wait_for()
+        self.assertTrue(old.exists())
+        click('close')
+        self.assertTrue(old.exists())
+        click('clean')
+        click('yes-clean')
+        page.locator('dialog h2',has_text='Quarantine results').wait_for()
+        self.assertFalse(old.exists())
+        click('close')
+        click('restore')
+        click('yes-restore')
+        page.locator('dialog h2',has_text='Restore results').wait_for()
+        self.assertEqual(old.read_bytes(),b'old'*1000)
+        self.assertEqual(recent.read_bytes(),b'recent')
+        self.assertEqual(untouched.read_bytes(),b'protected')
+        self.assertFalse((discovery.STATE/'plan.json').exists())
+
     def test_first_connection(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
         self.enterContext(patch.object(Path, 'home', return_value=root))
@@ -53,7 +104,8 @@ class OnboardingTest(unittest.TestCase):
         for action in ['quick-options','connector-open','cleanup','ops','quick-open']:
             self.assertFalse(bridge.call(action, {})['ok'])
         click('exit-examples')
-        click('pick-apps')
+        page.locator('#topic').fill('decision')
+        page.locator('#topic').press('Enter')
         self.assertFalse(page.locator('[data-quick]').is_checked())
         click('open-apps')
         self.assertIn('Choose', page.locator('#quickError').inner_text())
@@ -61,6 +113,7 @@ class OnboardingTest(unittest.TestCase):
         self.assertFalse((discovery.STATE/'plan.json').exists())
         page.locator('[data-quick]').check()
         click('open-apps')
+        self.assertEqual(page.input_value('#query'),'decision')
         self.assertIn('Old decision', page.locator('body').inner_text())
         self.assertFalse((discovery.STATE/'plan.json').exists())
         self.assertFalse(bridge.call('try-examples', {})['ok'])
@@ -69,6 +122,13 @@ class OnboardingTest(unittest.TestCase):
         page.locator('#saveQuick').check()
         click('open-apps')
         plan = discovery.STATE/'plan.json'
+        click('switch-app')
+        click('close')
+        page.locator('#topic').fill('decision')
+        click('search-topic')
+        page.locator('button.body',has_text='Old decision').first.wait_for()
+        self.assertEqual(page.input_value('#query'),'decision')
+        self.assertFalse(page.locator('dialog').is_visible())
         saved = discovery.load(plan)
         saved['setup']['preferences']['indexText'] = False
         import json
@@ -79,17 +139,88 @@ class OnboardingTest(unittest.TestCase):
         page.locator('[data-quick]').check()
         click('open-apps')
         page.locator('#query').fill('decision')
-        page.get_by_text('Old decision',exact=True).first.click()
+        page.locator('#query').press('Enter')
         page.locator('dialog h2',has_text='Old decision').first.wait_for()
         click('close')
         click('all-chats')
+        self.assertEqual(page.input_value('#query'),'decision')
         self.assertTrue(page.locator('nav').is_visible())
         self.assertEqual(plan.read_bytes(), before)
+        page.locator('nav [data-v=home]').click()
+        page.locator('.mainTask[data-v=projects]').click()
+        page.locator('[data-v=shelve]').first.click()
+        page.locator('#matchFilter').fill('decision')
+        page.locator('[data-choice]').first.check()
+        click('ops-batch')
+        page.locator('dialog h2',has_text='archived in Shelf').wait_for()
+        self.assertTrue(page.evaluate('db.rows[0].shelved'))
+        page.locator('dialog [data-action=ops-undo]').click()
+        page.locator('dialog h2',has_text='Last batch undone').wait_for()
+        self.assertFalse(page.evaluate('!!db.rows[0].shelved'))
+        click('close')
         with patch('sources.discover',return_value=([dict(src,path=str(root/'changed'))],[])):
             with self.assertRaises(PermissionError):
                 bridge._service.library.validate(0)
         self.assertEqual(plan.read_bytes(),before)
         self.assertFalse((root/'jobs').exists())
+
+    def test_workspace_navigation(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(patch.object(Path, 'home', return_value=root))
+        self.enterContext(patch.object(discovery, 'STATE', root/'discovery'))
+        self.enterContext(patch.object(jobs, 'ROOT', root/'jobs'))
+        fixture = report()
+        self.enterContext(patch.object(discovery, 'device', return_value=fixture['device']))
+        discovery.save_report(fixture, discovery.STATE)
+        bridge = shell_app.Bridge(None)
+        pw = self.enterContext(sync_playwright())
+        browser = pw.chromium.launch(channel='msedge', headless=True)
+        self.addCleanup(browser.close)
+        for width in (860, 1360):
+            page = browser.new_page(viewport={'width':width, 'height':690})
+            page.set_default_timeout(3500)
+            errors = []
+            page.on('pageerror', lambda exc: errors.append(str(exc)))
+            page.expose_function('desktopCall', bridge.call)
+            page.set_content(shell_app.page())
+            page.evaluate("window.pywebview={api:{call:window.desktopCall}};window.dispatchEvent(new Event('pywebviewready'))")
+            page.wait_for_function('window.ready && !busy')
+            page.locator('[data-action=tools]').click()
+            for key in ('settings','projects','connectors','care','activity','assessment',
+                        'storage','review','vault','sessions','timeline'):
+                page.evaluate("key=>act('nav',key)", key)
+                self.assertTrue(page.evaluate("key=>page===key", key), key)
+                self.assertTrue(page.evaluate("""['content','nav'].every(id=>$(id).scrollWidth<=$(id).clientWidth+1)
+                    && document.querySelector('header').scrollWidth<=document.querySelector('header').clientWidth+1"""), (width,key))
+                page.locator('#pageHelp').click()
+                self.assertTrue(page.evaluate("modal.open && !!$(modal.getAttribute('aria-labelledby'))"))
+                page.keyboard.press('Escape')
+                if key == 'vault':
+                    page.locator('[data-action=ops-save]').click()
+                    page.locator('[data-action=yes-ops-save]').click()
+                    self.assertEqual(page.evaluate("document.activeElement.id"), 'secret')
+                    page.locator('#secret').fill('fictional')
+                    page.locator('[data-action=yes-ops-save]').click()
+                    self.assertIn('match',page.locator('#backupError').inner_text())
+                    page.keyboard.press('Escape')
+                if key == 'projects':
+                    self.assertEqual(page.locator('#content .primary').first.get_attribute('data-action'), 'organize-connect')
+                    self.assertFalse(page.evaluate('db.projectReady'))
+                    self.assertEqual(page.locator('[data-action=new]').count(), 0)
+                    page.locator('[data-action=root]').click()
+                    page.get_by_text('Choose folder', exact=True).wait_for()
+                    page.keyboard.press('Escape')
+                if key == 'care':
+                    page.evaluate("""confirmAction("Move files?", "Example", "clean", "demo")""")
+                    self.assertEqual(page.locator('dialog .primary').inner_text(), 'Move to quarantine')
+                    page.keyboard.press('Escape')
+                if key == 'sessions':
+                    page.locator('#query').fill('release')
+                    page.locator('#content [data-v=timeline]').click()
+                    self.assertEqual(page.input_value('#query'), 'release')
+                    self.assertTrue(page.evaluate("page==='timeline' && filter==='History'"))
+            self.assertFalse(errors)
+            page.close()
 
     def test_setup(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
@@ -156,7 +287,7 @@ class OnboardingTest(unittest.TestCase):
             self.assertFalse(jobs.ROOT.exists())
             page.locator('nav [data-v="settings"]').click()
             page.locator('#content [data-v="connectors"]').first.click()
-            page.locator('h1',has_text="Connectors").wait_for()
+            page.locator('h1',has_text="Connected apps").wait_for()
             import json
             from test_chat_export import conversation
             file=root/'conversations.json'
@@ -168,6 +299,7 @@ class OnboardingTest(unittest.TestCase):
                 click('read')
                 page.locator('#text',has_text='Answer').wait_for()
                 self.assertFalse(page.locator('dialog [data-action="launch"]').count())
+                page.locator('.chatMore summary').first.click()
                 click('transfer')
                 page.fill('#summary','Decision <b>not markup</b>')
                 page.fill('#nextStep','Verify constraints')
@@ -187,6 +319,7 @@ class OnboardingTest(unittest.TestCase):
             page.locator('nav [data-v="home"]').click()
             self.assertEqual(page.locator('.goalCard').count(),6)
             for key,target in [('find','sessions'),('group','projects'),('tidy','sessions'),('space','care'),('protect','vault'),('auto','activity')]:
+                page.locator('.workspaceMore summary').first.click()
                 page.locator('.goalCard[data-v="'+key+'"]').click()
                 page.wait_for_function("!busy && page==='"+target+"' && !!$('goalHint')")
                 self.assertTrue(page.evaluate("$('content').scrollWidth<=$('content').clientWidth && !modal.open"))
@@ -205,7 +338,7 @@ class OnboardingTest(unittest.TestCase):
             self.assertFalse(errors)
             source=dict(id='here',tool='T3',profile='Default',path=str(root),status='detected')
             (root/'environment-id').write_text("demo")
-            old=dict(kind='t3',source='T3 · Codex',title='Old decision',id='t',project='Garden',
+            old=dict(kind='t3',source='T3 Ã‚Â· Codex',title='Old decision',id='t',project='Garden',
                      date='2024-01-01T00:00:00Z',last_activity='2024-01-01T00:00:00Z')
             with patch('connectors.trusted',return_value=[source]),patch('connectors.protocol',return_value=False), \
                     patch('t3library.bindings',return_value={}),patch('t3library.records',side_effect=lambda folder:[dict(old)]):
