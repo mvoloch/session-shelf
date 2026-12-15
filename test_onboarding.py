@@ -47,9 +47,21 @@ class OnboardingTest(unittest.TestCase):
             page.get_by_text('How to use it',exact=True).wait_for()
             page.get_by_text('What to expect',exact=True).wait_for()
             click('close')
-            if width==860:
-                page.locator('nav [data-v="discovery"]').click()
-            else:
+            self.assertEqual(page.locator('.goalCard').count(),6)
+            for key,target in [('find','sessions'),('group','projects'),('tidy','sessions'),('space','care'),('protect','vault'),('auto','activity')]:
+                page.locator('.goalCard[data-v="'+key+'"]').click()
+                page.wait_for_function("!busy && page==='"+target+"' && !!$('goalHint')")
+                self.assertTrue(page.evaluate("$('content').scrollWidth<=$('content').clientWidth && !modal.open"))
+                if key=='find':
+                    self.assertTrue(page.evaluate("document.activeElement===q && filter==='History'"))
+                if key=='tidy':
+                    page.locator('#goalHint [data-action=original-pilot]').click()
+                    page.get_by_text('Try archiving without risking your chats',exact=True).wait_for()
+                    click('close')
+                click('dismiss-goal')
+                page.locator('nav [data-v="home"]').click()
+            page.locator('nav [data-v="discovery"]').click()
+            if width!=860:
                 page.locator('[data-bucket=device]').check()
             for i in range(1,6):
                 page.locator('.setupSteps [data-v="'+str(i)+'"]').click()

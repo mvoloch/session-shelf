@@ -11,7 +11,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 MANIFEST = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity version="19.0.0.0" name="SessionShelf.Setup" type="win32"/>
+  <assemblyIdentity version="20.0.0.0" name="SessionShelf.Setup" type="win32"/>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security><requestedPrivileges>
       <requestedExecutionLevel level="asInvoker" uiAccess="false"/>

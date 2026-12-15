@@ -1,16 +1,16 @@
 # Session Shelf
 
-**New in Preview 19** · Open **Sessions → Test safely** in the full workspace. [Practice archive and restore](PILOT19.md) with temporary examples and copy a summary without conversation data. The separate live check requires disposable profiles.
+**Start on Overview.** Choose a goal to see the next step. Opening a goal does not run a cleanup, start a backup or schedule a job. Sample conversations are fictional. Disk and backup actions still use real files. [Try the six tasks](PILOT20.md).
 
-[Optional original sidebars](PILOT19.md) · Windows pilot for disposable profiles only. Off by default. Confirming an archive changes the selected app.
+[Optional original sidebars](PILOT20.md) · Windows pilot for disposable profiles only. Off by default. Confirming an archive changes the selected app.
 
-**First visit? [Start the guided tour](START-HERE.md).** Follow [Preview 19 setup](PREVIEW19.md) to install the standalone Windows 11 build. The tour is isolated from real conversations.
+**First visit? [Start the guided tour](START-HERE.md).** Follow [Preview 20 setup](PREVIEW20.md) to install the standalone Windows 11 build. The tour is isolated from real conversations.
 
-Use [Automatic sidebar](PREVIEW19.md#automatic-sidebar) to preview a reversible recent view. See [Update and removal](LIFECYCLE.md) for the Windows installer.
+Use [Automatic sidebar](PREVIEW20.md#automatic-sidebar) to preview a reversible recent view. See [Update and removal](LIFECYCLE.md) for the Windows installer.
 
 [Prototype acceptance plan](PROTOTYPE.md) covers proposed workflows, safety checks and release criteria.
 
-Find a conversation, follow a topic across tools and see what is taking up disk space. Start with the [Preview 13 pilot guide](PILOT.md) for assessment, organization, protection, recovery and job history. Preview 7 introduced [Discovery](DISCOVERY.md) for Windows and Linux storage and AI tool metadata. Use **Setup → Profiles** and **Connectors** for local T3, Claude and Codex sessions. Open an extracted ChatGPT export from **Connectors**. See the [support matrix](PREVIEW19.md#connectors) before attempting a resume.
+Find a conversation, follow a topic across tools and see what is taking up disk space. Start with the [Preview 13 pilot guide](PILOT.md) for assessment, organization, protection, recovery and job history. Preview 7 introduced [Discovery](DISCOVERY.md) for Windows and Linux storage and AI tool metadata. Use **Setup → Profiles** and **Connectors** for local T3, Claude and Codex sessions. Open an extracted ChatGPT export from **Connectors**. See the [support matrix](PREVIEW20.md#connectors) before attempting a resume.
 
 ## Windows quick start for the earlier Preview 6 package
 

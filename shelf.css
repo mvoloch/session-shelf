@@ -886,6 +886,20 @@ dialog .noteField {
 dialog .noteField:focus {outline:2px solid #716cff;}
 
 #pageHelp {white-space:nowrap; flex:none; font-size:13px}
+.goalGrid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 24px}
+.goalCard {display:flex;align-items:flex-start;text-align:left;gap:13px;padding:18px 16px;white-space:normal;background:white;border:1px solid var(--line);border-radius:14px;box-shadow:0 2px 4px #24356d05}
+.goalCard:hover,.goalCard:focus-visible {border-color:var(--accent);background:#fafaff;box-shadow:0 3px 10px #5354d914}
+.goalCard>svg {color:var(--muted);margin-top:4px;flex:none}
+.goalBody {flex:1;min-width:0;font-size:15px}
+.goalIcon {display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:11px;background:var(--soft);color:var(--accent)}
+.goalCard:nth-child(2) .goalIcon,.goalCard:nth-child(5) .goalIcon {color:#107959;background:#dff6ef}
+.goalCard:nth-child(3) .goalIcon,.goalCard:nth-child(6) .goalIcon {color:#3664ae;background:#e8f1ff}
+.goalBody small,#goalHint small {display:block;white-space:normal;line-height:1.5;font-size:13px;font-weight:400;margin-top:5px;color:#526078}
+#goalHint {display:flex;align-items:center;gap:14px;margin-bottom:20px;padding:15px 18px;border:1px solid #dcdffc;border-radius:13px;background:#f1f2ff;color:#373d87}
+#goalHint>div{flex:1;min-width:170px}
+#goalHint>svg{flex:none}
+@media(max-width:1160px){.goalGrid{grid-template-columns:repeat(2,minmax(0,1fr))}#goalHint{flex-wrap:wrap}}
+@media(max-width:700px){.goalGrid{grid-template-columns:1fr}}
 .practicePass {background:#edf9f5; color:#135d4a; padding:14px 18px; border-radius:12px; margin:4px 0 10px}
 .practicePass small {color:#306856; display:block; white-space:normal; line-height:1.5}
 .practiceSteps {display:grid;grid-template-columns:repeat(3,minmax(0,1fr)); margin:12px 0;gap:10px}

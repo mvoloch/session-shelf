@@ -265,6 +265,126 @@ function chart(arr, bars) {
     line = arr.map((n, i) => i * 16 + "," + y(n)).join(" ");
   return `<svg class="spark" viewBox="0 0 96 48" aria-hidden="true">${bars ? arr.map((n, i) => `<rect x="${i * 16}" y="${y(n)}" rx="3" width="10" height="${43 - y(n)}" fill="${i ? "#ade3d6" : "#2aaf95"}"/>`).join("") : `<polygon points="0,45 ${line} 96,45" fill="#efefff"/><polyline points="${line}" fill="none" stroke="#7073e8" stroke-width="2.6" stroke-linejoin="round"/>`}</svg>`;
 }
+let chosenGoal = "";
+const goals = {
+  find: [
+    "sessions",
+    "search",
+    "Find a conversation",
+    "Search across apps, including older chats.",
+  ],
+  group: [
+    "projects",
+    "projects",
+    "Organize sessions",
+    "Group related conversations by project.",
+  ],
+  tidy: [
+    "sessions",
+    "sessions",
+    "Tidy sidebars",
+    "Keep recent work visible and older chats accessible.",
+  ],
+  space: [
+    "care",
+    "care",
+    "Free up space",
+    "See which temporary files you can safely review.",
+  ],
+  protect: [
+    "vault",
+    "vault",
+    "Protect my history",
+    "Make a backup and check that you can restore it.",
+  ],
+  auto: [
+    "activity",
+    "activity",
+    "Automate checks",
+    "Schedule a daily assessment and see past results.",
+  ],
+};
+function goalChooser() {
+  return (
+    heading(
+      "What would you like to do?",
+      db.demo
+        ? "You’re viewing sample chats. Storage and backup tools use real files."
+        : "Choose a task to see where to start. Nothing changes until you take action.",
+      db.private
+        ? btn("nav", "My sources", "connectors")
+        : btn(
+            "nav",
+            db.needsSetup ? "Set up my apps" : "Connect sources",
+            db.needsSetup ? "discovery" : "connectors",
+            "primary",
+          ) + btn("import", "Import file"),
+    ) +
+    '<div class="goalGrid">' +
+    Object.entries(goals)
+      .map(([key, [, glyph, title, summary]]) =>
+        btn(
+          "goal",
+          '<span class="goalIcon">' +
+            icon(glyph, 21) +
+            '</span><span class="goalBody"><b>' +
+            title +
+            "</b><small>" +
+            summary +
+            "</small></span>" +
+            icon("arrow", 16),
+          key,
+          "goalCard",
+        ),
+      )
+      .join("") +
+    "</div>"
+  );
+}
+function goalHint() {
+  const task = goals[chosenGoal];
+  if (!task || task[0] !== page || db.tour) return "";
+  const samples = db.demo && ["find", "group"].includes(chosenGoal);
+  const lead = {
+    find: "Type a topic in the search box. Open a title to read it. History includes archived conversations.",
+    group:
+      "Choose Organize sessions to review suggested matches. Check the evidence before applying labels. Your project folders stay in place.",
+    tidy: db.private
+      ? "Open Details to review daily sidebar care. To try fictional chats, open the portable library and choose Overview → Tidy sidebars."
+      : "Try Test safely with fictional chats. Quiet filters only this library. Choose apps is a separate pilot for disposable profiles and can change the original sidebar.",
+    space:
+      "Scan now measures temporary files without moving them. Review eligible groups before quarantine. Moving files on the same drive does not free space yet.",
+    protect: db.private
+      ? "Request a backup, check the latest archive and restore a copy to an empty folder. Keep the recovery key separately."
+      : "Check backup space first. Protect folder needs the Restic backup program and a destination. Use Recover folder to test a copy before removing any original.",
+    auto: "Review the latest run below. Daily assessment schedules a report for your saved plan. It does not enable automatic deletion or archiving.",
+  }[chosenGoal];
+  const next =
+    samples || (chosenGoal === "auto" && db.needsSetup)
+      ? btn(
+          "nav",
+          db.needsSetup ? "Set up my apps" : "Connect sources",
+          db.needsSetup ? "discovery" : "connectors",
+        )
+      : chosenGoal === "tidy"
+        ? db.private
+          ? btn("library-window", "Open portable library")
+          : btn("original-pilot", "Test safely")
+        : "";
+  return (
+    '<div id="goalHint">' +
+    icon(task[1], 21) +
+    "<div><b>" +
+    task[2] +
+    "</b><small>" +
+    (samples ? "You’re looking at examples. " : "") +
+    lead +
+    "</small></div>" +
+    next +
+    btn("dismiss-goal", icon("close", 16), "", "link", "Dismiss guidance") +
+    "</div>"
+  );
+}
 function home() {
   if (db.tour)
     return (
@@ -355,38 +475,7 @@ function home() {
         ? active.filter((r) => r.running)
         : active;
   return (
-    heading(
-      "Overview",
-      db.demo
-        ? "Example conversations · Open sessions to connect your files. Disk tools use real files."
-        : "Pick up where you left off across your AI tools.",
-      db.private
-        ? btn(
-            "nav",
-            icon("timeline") + " Explore timeline",
-            "timeline",
-            "primary",
-          )
-        : btn("import", icon("add") + " Open sessions", "", "primary"),
-    ) +
-    '<div class="filters">' +
-    btn(
-      "nav",
-      icon("discovery") + " Discover devices",
-      "discovery",
-      db.demo ? "primary" : "secondary",
-    ) +
-    btn(
-      "ops-review",
-      icon("projects") +
-        " Organize sessions · " +
-        num(active.filter((r) => r.project === "Unassigned").length),
-    ) +
-    btn("nav", "Assess storage", "assessment") +
-    btn("scanHome", icon("care") + " Scan for cleanup") +
-    btn("nav", "Review files", "review") +
-    btn("nav", "Backups", "vault") +
-    "</div>" +
+    goalChooser() +
     '<div class="cards">' +
     cards +
     '</div><div class="columns">' +
@@ -912,7 +1001,7 @@ function draw() {
   $("foot").innerHTML =
     '<b><i class="dot pulse"></i>' +
     (db.demo ? "Sample data" : "Local workspace") +
-    "</b><small>Session Shelf · Preview 19</small>";
+    "</b><small>Session Shelf · Preview 20</small>";
   $("crumb").innerHTML =
     "<span>" +
     (Object.keys(names).indexOf(page) < 6 ? "Workspace" : "Maintenance") +
@@ -924,6 +1013,7 @@ function draw() {
       '<button id="pageHelp" class="link" data-action="page-help">How to use</button>',
     );
   $("content").innerHTML =
+    goalHint() +
     (db.notice ? '<div class="notice">' + esc(db.notice) + "</div>" : "") +
     (page === "vault"
       ? '<div class="filters">' +
@@ -1021,6 +1111,22 @@ function confirmAction(title, description, a, v) {
 
 async function act(a, v) {
   if (busy) return;
+  if (a === "goal" && !db.tour && Object.hasOwn(goals, v)) {
+    const target = goals[v][0];
+    await act("nav", target);
+    if (page !== target) return;
+    chosenGoal = v;
+    if (v === "find") filter = "History";
+    draw();
+    if (v === "find") q.focus();
+    return;
+  }
+  if (a === "dismiss-goal") {
+    chosenGoal = "";
+    $("goalHint")?.remove();
+    return;
+  }
+  if (a === "nav" || a === "all" || a === "project") chosenGoal = "";
   if (a === "page-help") return showPageHelp();
   let uid = Number(v),
     r = db?.rows[uid],
@@ -1067,7 +1173,7 @@ async function act(a, v) {
     return popup(
       "<h2>Ready for your own workspace?</h2>" +
         note(
-          "Close this tour. Open Session Shelf 19 from Start. Disk tools there act on real files even while examples are visible.",
+          "Close this tour. Open Session Shelf 20 from Start. Disk tools there act on real files even while examples are visible.",
         ) +
         line(
           "Discover",
@@ -1111,9 +1217,7 @@ async function act(a, v) {
   if (a === "helpPeer") return setupAction("setup-add", "", false);
   if (a === "refresh") {
     lastSidebarCheck = Date.now();
-    const first = !db;
     set(await api("load"));
-    if (first && db.needsSetup) return showDiscovery("devices");
     related = null;
     report = null;
     care = null;
