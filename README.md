@@ -2,7 +2,7 @@
 
 [Prototype acceptance plan](PROTOTYPE.md) covers proposed workflows, safety checks and release criteria.
 
-Find a conversation, follow a topic across tools and see what is taking up disk space. Preview 7 adds [Discovery](DISCOVERY.md) for Windows and Linux storage and AI tool metadata. Use the source setup below for this preview.
+Find a conversation, follow a topic across tools and see what is taking up disk space. Start with the [Preview 13 pilot guide](PILOT.md) for assessment, organization, protection, recovery and job history. Preview 7 introduced [Discovery](DISCOVERY.md) for Windows and Linux storage and AI tool metadata. Use the source setup below for this preview.
 
 ## Windows quick start for the earlier Preview 6 package
 
@@ -31,9 +31,9 @@ Timeline groups sessions by local day. Dates describe session records, not indiv
 
 In Storage, use Measure folder twice on the same folder at different times. Folder totals and logical file sizes can differ from disk consumption because of hard links or compression. File listings start at 1 MiB. A missing entry can reflect a rename, a threshold or an access error. The last 48 samples in ~/.session-shelf/growth contain private paths.
 
-File review is read-only. Cleanup uses explicit rules and a quarantine. Read [the cleanup policy](CLEANUP.md) before using it. This build installs no scheduled tasks or private account integrations.
+File review is read-only. Cleanup uses explicit rules and a quarantine. Read [the cleanup policy](CLEANUP.md) before using it. Setup installs no tasks. The optional Windows scheduler requires explicit installation.
 
-Backups requires a trusted Windows Restic executable. Choose a local repository and a single JSONL file. Store the password separately. Restore into a fresh directory and verify the content. A catalog alone cannot recover original messages. Use only trusted input files and repositories. Keep private data outside this source tree.
+Backups requires a trusted Windows Restic executable. Choose a local repository and either a folder or a single JSONL file. Store the password separately. Restore into a fresh directory and verify the content. A catalog alone cannot recover original messages. Use only trusted input files and repositories. Keep private data outside this source tree.
 
 ## Verify
 

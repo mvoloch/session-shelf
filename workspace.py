@@ -1,5 +1,7 @@
 """Local desktop service. No arbitrary paths or shell commands from the renderer."""
 import json
+import batches
+import operations
 import os
 import shutil
 import threading
@@ -39,6 +41,10 @@ def catalog(path):
             r={k:x[k] for k in ('date','source','id','title','project')}
             for k in ('parent','last'):
                 if isinstance(x.get(k),str):r[k]=x[k]
+            if isinstance(x.get('last_activity'),str):r['last_activity']=x['last_activity']
+            if x.get('running') is True:r['pending']=True
+            for k in ('pinned','pending','dependent','star'):
+                if x.get(k) is True:r[k]=True
             r['archived']=x.get('archived') is True
             rows.append(r)
     if not rows:raise ValueError('Empty catalog')
@@ -143,12 +149,12 @@ class Workspace:
             dirs=projects.inspect(self.root,[])['projects'] if self.root else []
         self.version=uuid.uuid4().hex
         connections.classify(rows)
-        names={d['name'] for d in dirs if len(d['name'])>=5}
-        for r in rows:
-            if r['project']!='Unassigned' or r.get('auto') or r.get('kind') in ('turn','archive'):continue
-            words=' '+fold_title(r['title'])+' '
-            guesses=[name for name in names if ' '+fold_title(name)+' ' in words]
-            if len(guesses)==1:r['suggestion']=guesses[0]
+        for i,r in enumerate(rows):r['uid']=i
+        if not self.demo or not hasattr(self,'ledger') or not self.ledger.demo:
+            self.ledger=batches.Ledger(self.base,self.demo)
+        profiles=['local']*len(rows) if self.private or self.demo else getattr(self,'input_paths',['import']*len(rows))
+        self.ledger.overlay(rows,profiles)
+        batch=self.ledger.propose(rows,dirs)
         self.rows=rows
         self.dirs=dirs
         self.topics=timeline.Timeline(rows)
@@ -157,7 +163,7 @@ class Workspace:
             t=self.topics.times[i]
             result.append(dict(r,uid=i,time=t or 0,last=str(r.get('last') or '')[:360]))
         expiry=cleanup.read_json(self.care/'retention.json',{}).get('expire_after_days')==7
-        response=dict(expiry=expiry,rules=list(cleanup.RULES),rows=result,version=self.version,folders=dirs,private=bool(self.private),
+        response=dict(batch=batch,expiry=expiry,rules=list(cleanup.RULES),rows=result,version=self.version,folders=dirs,private=bool(self.private),
                       demo=self.demo,notice=self.private.notice if self.private else self.notice,
                       disk=disk_info(self.growth),topics=self.topics.suggestions())
         if self.private:response['archives']=self.private.archives()
@@ -175,6 +181,7 @@ class Workspace:
             if self.private:self.private.reload()
             return self._state()
         if a.get('version')!=self.version:raise RuntimeError('stale')
+        if action.startswith('ops-'):return operations.dispatch(self,action[4:],a)
         i=a.get('uid')
         if i is not None and (type(i)!=int or not 0<=i<len(self.rows)):raise ValueError()
         if action=='related':
@@ -223,6 +230,7 @@ class Workspace:
             if op!='scan' and name not in cleanup.RULES:raise ValueError()
             if op=='clean' and cleanup.RULES[name][1].endswith('_once'):raise ValueError()
             self.care.mkdir(parents=True,exist_ok=True)
+            if op=='clean':return operations.quarantine(self,a)
             with cleanup.lock(self.care):
                 return cleanup.run(Path.home(),self.care,op,name)
         if action=='review':

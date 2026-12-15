@@ -822,3 +822,16 @@ details summary {
 details p {
   font-size: 12px;
 }
+
+.wrap,
+dialog p {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.row .wrap small {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+label.row {
+  cursor: pointer;
+}

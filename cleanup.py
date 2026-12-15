@@ -184,7 +184,7 @@ def unpack(home,archive):
             raise ValueError("Invalid contents")
         return info,p,data
 
-def hold(home,box,pick,now):
+def hold(home,box,pick,now,*,validate=None):
     name,rel,expected=pick
     p=source(home,name,rel)
     check(box)
@@ -192,6 +192,7 @@ def hold(home,box,pick,now):
         s=os.fstat(f.fileno())
         if linked(s) or fingerprint(s)!=expected or s.st_nlink!=1 or s.st_mtime>now-DAY*RULES[name][2]:
             raise ValueError("Changed")
+        if validate is not None:validate(f,s)
         if RULES[name][1]=="pyc":
             py=p.parent.parent/(p.name.split(".cpython-")[0]+".py")
             check(py)

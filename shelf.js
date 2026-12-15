@@ -15,12 +15,16 @@ const names = {
   sessions: "Sessions",
   timeline: "Timeline",
   projects: "Projects",
+  assessment: "Assessment",
+  activity: "Activity",
   storage: "Storage",
   care: "Cleanup",
   review: "File review",
   vault: "Backups",
 };
 const paths = {
+  assessment: "M2 4h20v16H2zM6 16V9m6 7V6m6 10v-4",
+  activity: "M1 12h6l3-8 4 16 3-8h6",
   discovery: "M2 3h20v13H2zM8 21h8M12 16v5M6 12l4-4 3 3 4-4",
   home: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   sessions:
@@ -176,6 +180,7 @@ function set(data) {
       (r) =>
         !r.auto &&
         !r.archived &&
+        !r.shelved &&
         !r.hidden &&
         !r.mirror &&
         !["archive", "turn"].includes(r.kind),
@@ -330,11 +335,12 @@ function home() {
       db.demo ? "primary" : "secondary",
     ) +
     btn(
-      "organize",
+      "ops-review",
       icon("projects") +
         " Organize sessions · " +
         num(active.filter((r) => r.project === "Unassigned").length),
     ) +
+    btn("nav", "Assess storage", "assessment") +
     btn("scanHome", icon("care") + " Scan for cleanup") +
     btn("nav", "Review files", "review") +
     btn("nav", "Backups", "vault") +
@@ -389,7 +395,8 @@ function sessions() {
             ({
               Favorites: r.star && !r.hidden && !r.mirror,
               Running: r.running && !r.hidden && !r.mirror && !r.auto,
-              Archived: r.archived && !r.mirror && !r.auto && !r.hidden,
+              Archived:
+                (r.archived || r.shelved) && !r.mirror && !r.auto && !r.hidden,
               Hidden: r.hidden,
               Automations: r.auto,
               History:
@@ -723,7 +730,7 @@ function draw() {
   $("foot").innerHTML =
     '<b><i class="dot pulse"></i>' +
     (db.demo ? "Sample data" : "Local workspace") +
-    "</b><small>Session Shelf · Preview 7</small>";
+    "</b><small>Session Shelf · Preview 13</small>";
   $("crumb").innerHTML =
     "<span>" +
     (Object.keys(names).indexOf(page) < 5 ? "Workspace" : "Maintenance") +
@@ -731,8 +738,22 @@ function draw() {
     names[page];
   $("content").innerHTML =
     (db.notice ? '<div class="notice">' + esc(db.notice) + "</div>" : "") +
+    (page === "vault"
+      ? '<div class="filters">' +
+        btn("ops-capacity", "Check backup space") +
+        btn("ops-save", "Protect folder", "", "primary") +
+        btn("ops-list", "Recover folder") +
+        "</div>"
+      : page === "projects"
+        ? '<div class="filters">' +
+          btn("ops-review", "Organize sessions") +
+          btn("ops-repos", "Check Git copies") +
+          "</div>"
+        : "") +
     {
       home,
+      assessment: assessmentView,
+      activity: activityView,
       discovery: discoveryView,
       sessions,
       timeline: sessions,
@@ -817,6 +838,13 @@ async function act(a, v) {
     value = $("value")?.value,
     approved = a.startsWith("yes-");
   if (approved) a = a.slice(4);
+  if (a.startsWith("ops-")) return handleOps(a, v, approved);
+  if (
+    (a === "nav" && ["assessment", "activity"].includes(v)) ||
+    (a === "refresh" && ["assessment", "activity"].includes(page))
+  )
+    return handleOps("ops-page", a === "refresh" ? page : v);
+
   if (a === "pick") {
     $("value").value = v;
     return;
@@ -833,7 +861,7 @@ async function act(a, v) {
   }
   if (a === "helpPeer")
     return popup(
-      "<h2>Add a computer</h2><p>From the source folder on this computer, run the command below with a trusted Linux SSH alias. The host key must already be verified.</p><pre>python -B discovery.py scan --peer ALIAS</pre><p>Only storage and source metadata return here. No service is installed. Close this dialog and choose Reload reports.</p>",
+      "<h2>Add a computer</h2><p>From the source folder on this computer, run the command below with a trusted Linux SSH alias. The host key must already be verified.</p><pre>python -B jobs.py pair --peer ALIAS</pre><p>Only storage and source metadata return here. No service is installed. Close this dialog and choose Reload reports.</p>",
     );
   if (a === "saveScope") {
     devices = await api("scope", { choices: selection });
@@ -1020,6 +1048,21 @@ async function act(a, v) {
   else if (a === "review" || a === "report")
     report = (await api("review", { report: a === "report" })) || report;
   else if (["scan", "protect", "restore", "clean"].includes(a)) {
+    if (a === "clean" && !approved) {
+      const plan = await api("cleanup", { op: a, group: v });
+      cleanToken = plan.token;
+      if (!plan.files) return toast("No eligible files. Refresh the scan.");
+      return confirmAction(
+        "Quarantine " + num(plan.files) + " files?",
+        esc(cleanName(v)) +
+          " � " +
+          size(plan.bytes) +
+          " � sample paths below. Changed files will be skipped.<br>" +
+          plan.paths.map(esc).join("<br>"),
+        a,
+        v,
+      );
+    }
     if (!approved && a !== "scan")
       return confirmAction(
         {
@@ -1033,7 +1076,28 @@ async function act(a, v) {
         a,
         v,
       );
-    care = await api("cleanup", { op: a, group: v || null });
+    care = await api("cleanup", {
+      op: a,
+      group: v || null,
+      token: a === "clean" ? cleanToken : undefined,
+    });
+    if (a === "clean") {
+      cleanToken = null;
+      draw();
+      return popup(
+        "<h2>Quarantine results</h2>" +
+          note(
+            care.stats.count +
+              " held � " +
+              care.stats.skipped +
+              " skipped � " +
+              care.stats.errors +
+              " errors. Observed change in free space " +
+              size(care.delta) +
+              ". Other programs can affect this reading.",
+          ),
+      );
+    }
   } else if (a === "vault" || a === "save") {
     if (!approved)
       return popup(
@@ -1219,7 +1283,8 @@ function discoveryView() {
           "primary",
         )
       : saved
-        ? '<span class="tag live">Saved on this computer</span>'
+        ? '<span class="tag live">Saved on this computer</span>' +
+          btn("nav", "Assessment", "assessment")
         : btn("saveScope", "Save plan", "", "primary");
   const controls = () =>
     `<div class="between discoveryActions"><div class="flex">${stage ? btn("stage", "Back", stage - 1) : btn("helpPeer", "Add a computer") + btn("devices", "Reload reports")}</div>${chosen.length ? next() : ""}</div>`;
