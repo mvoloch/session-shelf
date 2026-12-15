@@ -184,6 +184,6 @@ async function libraryAction(a, v, approved) {
     );
   set(result);
   reset("sessions");
-  if (!active.length) filter = "All";
+  if (!active.length) filter = "History";
   draw();
 }

@@ -124,7 +124,7 @@ def desktop_card(path):
     if not isinstance(title,str) or not title.strip():
         title='Untitled Code session'
     date=datetime.fromtimestamp(data['lastActivityAt']/1000,timezone.utc).isoformat()
-    return dict(source='Claude Desktop',id=ident,title=title[:300],date=date,
+    return dict(workspacePath=data.get('cwd'),source='Claude Desktop',id=ident,title=title[:300],date=date,
                 project=Path(data.get('cwd') or '').name or 'Unassigned',
                 archived=data.get('isArchived') is True,auto=bool(data.get('scheduledTaskId')),
                 pinned=bool(data.get('isPinned')),star=bool(data.get('isStarred')),
@@ -164,6 +164,7 @@ class Library:
     def __init__(self):
         self.rows=[]
         self.entries=[]
+        self.bindings={}
         self.profiles=[]
         self.issues=[]
         self.ticket=None
@@ -193,7 +194,7 @@ class Library:
         if t3:
             folder=setup_flow._directory(t3['path'])
             env=stamp(folder/'environment-id')
-            linked=t3library.bindings(folder)
+            linked=self.bindings=t3library.bindings(folder)
             for row in t3library.records(folder):
                 self.add(row,Entry(t3,folder,env,row['id'],row.get('provider')),
                          'T3 is not registered on this computer.' if not can_open else 'This thread cannot be resumed.')

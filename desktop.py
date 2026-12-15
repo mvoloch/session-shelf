@@ -21,7 +21,7 @@ if __name__ == '__main__':
     elif sys.argv[1:] == ['--check']:
         import tour, setup_flow, setup_peer, shell_app, webview
         from webview.platforms import winforms
-        if 'libraryView' not in shell_app.page() or 'setupView' not in shell_app.page() or not tour.Tour().call('load', {})['ok']:
+        if 'continuityActions' not in shell_app.page() or 'libraryView' not in shell_app.page() or 'setupView' not in shell_app.page() or not tour.Tour().call('load', {})['ok']:
             sys.exit(1)
         for file in ('sources','volumes','discovery','assessment','survey'):
             compile(shell_app.Path(__file__).with_name(file+'.py').read_bytes(),file,'exec')

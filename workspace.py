@@ -1,6 +1,7 @@
 """Local desktop service. No arbitrary paths or shell commands from the renderer."""
 import json
 import setup_ui
+import setup_flow
 import batches
 import operations
 import os
@@ -13,6 +14,9 @@ from pathlib import Path
 import cleanup
 import connections
 import connectors
+import copy_groups
+import handoff
+import organization
 import discovery
 import sqlite3
 import hashlib
@@ -104,6 +108,7 @@ class Workspace:
         self.care=self.base/'disk-care'
         self.growth=self.care/'growth' if private else self.base/'growth'
         self.root=None
+        self.checked_root=False
         self.records=examples() if not private else []
         self.demo=not private
         self.version=''
@@ -132,6 +137,7 @@ class Workspace:
                     for i,row in enumerate(rows):
                         for key,val in db.execute("SELECT field,value FROM labels WHERE id=?",(identity(i),)):
                             if key in ('project','title','star','hidden'):row[key]=json.loads(val)
+                            if key=='project':row['manualProject']=True
         finally:db.close()
 
     def choose(self,folder=False,multiple=False,filters=()):
@@ -145,6 +151,17 @@ class Workspace:
         return paths
 
     def _state(self):
+        if not self.private and not self.tour and not self.checked_root:
+            self.checked_root=True
+            saved=setup_ui.preferences().get('projectRoot')
+            if saved and not self.root:
+                try:
+                    root=setup_flow._directory(saved)
+                    if root!=Path(root.anchor) and root!=Path.home() and all(
+                            projects.plain(root/name) for name in projects.CATEGORIES):
+                        self.root=root
+                except (ValueError,OSError):
+                    pass
         if self.private:
             rows=self.private.records()
             dirs=self.private.projects()
@@ -154,6 +171,19 @@ class Workspace:
         self.version=uuid.uuid4().hex
         connections.classify(rows)
         for i,r in enumerate(rows):r['uid']=i
+        copy_groups.annotate(rows,self.library.bindings if self.library else {})
+        # File readers use the final cwd component as a fallback label. A
+        # nested directory is not necessarily the name of its repository.
+        for r in rows:
+            if r.get('workspacePath') and not r.get('manualProject'):
+                r['derivedFolder']=True
+        inferred=[dict(r,project='Unassigned') for r in rows if r.get('workspacePath')
+                  and not r.get('manualProject') and r['project']!='Unassigned']
+        for offer in organization.suggest(inferred,dirs,time.time()):
+            row=rows[offer['uid']]
+            if offer['confidence']=='high' and offer['project']!=row['project']:
+                row['folderLabel']=row['project']
+                row['project']='Unassigned'
         if not self.demo or not hasattr(self,'ledger') or not self.ledger.demo:
             self.ledger=batches.Ledger(self.base,self.demo)
         profiles=['local']*len(rows) if self.private or self.demo else getattr(self,'input_paths',['import']*len(rows))
@@ -166,6 +196,7 @@ class Workspace:
         result=[]
         for i,r in enumerate(rows):
             t=self.topics.times[i]
+            r.pop("workspacePath",None)
             result.append(dict(r,uid=i,time=t or 0,last=str(r.get('last') or '')[:360]))
         expiry=not self.tour and cleanup.read_json(self.care/'retention.json',{}).get('expire_after_days')==7
         response=dict(connected=bool(self.library),destinations=settings.get('backupDestinations',[]),needsSetup=not self.tour and not self.private and not (discovery.STATE/'plan.json').exists(),tour=self.tour,batch=batch,expiry=expiry,rules=list(cleanup.RULES),rows=result,version=self.version,folders=dirs,private=bool(self.private),
@@ -186,7 +217,12 @@ class Workspace:
             if self.private:self.private.reload()
             return self._state()
         if a.get('version')!=self.version:raise RuntimeError('stale')
-        if action.startswith('setup-'):return setup_ui.dispatch(self,action[6:],a)
+        if action.startswith('setup-'):
+            result=setup_ui.dispatch(self,action[6:],a)
+            if not self.private and action in ('setup-save','setup-reset'):
+                self.root=None
+                self.checked_root=False
+            return result
         if action.startswith('ops-'):return operations.dispatch(self,action[4:],a)
         i=a.get('uid')
         if i is not None and (type(i)!=int or not 0<=i<len(self.rows)):raise ValueError()
@@ -220,6 +256,12 @@ class Workspace:
                 if not self.library or i is None:raise PermissionError()
                 if action=='connector-preview':return self.library.prepare(i)
                 return self.library.launch(i,a['token'])
+        if action=='handoff' and not self.tour and i is not None:
+            summary,step=a['summary'],a['step']
+            if not all(type(x)==str and x.strip() and len(x)<=n for x,n in
+                       [(summary,handoff.MAX_SUMMARY),(step,handoff.MAX_NEXT_STEP)]):
+                raise ValueError()
+            return handoff.draft(self.rows[i] if a.get('labels') is True else {},summary,step)
         if action=='related':
             return [[j,why.replace('Selecionada','Selected').replace('Vínculo registrado','Linked session').replace('Sugestão','Similar')]
                     for j,why in self.topics.find(seed=i,archived=True)]
@@ -242,6 +284,7 @@ class Workspace:
             else:
                 if not self.demo:self.labels(self.records,self.input_paths,(i,key,val))
                 self.records[i][key]=val
+                if key=='project':self.records[i]['manualProject']=True
             return self._state()
         if action=='folder':
             d=self.dirs[a['index']]

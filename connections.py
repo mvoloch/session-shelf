@@ -4,7 +4,7 @@ import re
 import sqlite3
 from contextlib import closing
 from urllib.parse import quote
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 PROFILES = {'codex':'Codex','claudeAgent':'Claude · Ultra',
             'claudeAgent_claude_corp':'Claude · Empresa','antigravity':'Antigravity'}
@@ -41,15 +41,25 @@ def owner(refs,source,ident):
     return next(iter(choices)) if len(choices)==1 else None
 
 def combine(rows, refs):
-    by_id={r['id']:r for r in rows if r.get('kind')=='t3'}
-    for r in rows:
+    counts=Counter((r['source'],r['id']) for r in rows if r.get('kind') not in ('turn','archive'))
+    threads=Counter(r['id'] for r in rows if r.get('kind')=='t3')
+    by_id={r['id']:(i,r) for i,r in enumerate(rows) if r.get('kind')=='t3'}
+    for i,r in enumerate(rows):
+        if r.get('kind') in ('turn','archive','t3') or counts[r['source'],r['id']]!=1:
+            continue
         tid=owner(refs,r['source'],r['id'])
         if not tid or tid not in by_id or r.get('conflict'):continue
-        t=by_id[tid]
-        if tid.startswith('import:') and not t.get('running'):
-            t['mirror']=True
+        j,t=by_id[tid]
+        expected='T3 · '+r['source'].removeprefix('Claude · ')
+        if t['source']!=expected or threads[tid]!=1 or t.get('mirror') or r.get('mirror'):
             continue
-        r['mirror']=True
+        if i==j or t.get('conflict') or r.get('hidden') or t.get('hidden'):continue
+        if tid.startswith('import:') and not t.get('running'):
+            t.update(mirror=True,primaryUid=i)
+            r.setdefault('copyUids',[]).append(j)
+            continue
+        r.update(mirror=True,primaryUid=j)
+        t.setdefault('copyUids',[]).append(i)
         r['native']=False
         if t['project'] in ('No project','A classificar','Unassigned','') and r['project'] not in ('No project','A classificar',''):
             t['project']=r['project']

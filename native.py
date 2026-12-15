@@ -63,6 +63,7 @@ def preview(path, *, check_origin=False):
     project = (cwd or "").replace("\\", "/").rstrip("/").split("/")[-1] or UNKNOWN
     date = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat()
     row=dict(source=source, id=ident, project=project, title=title or ident, date=date, last=last)
+    if isinstance(cwd,str) and cwd:row["workspacePath"]=cwd
     if check_origin:row["terminal"]=terminal and not incompatible
     return row
 

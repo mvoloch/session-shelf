@@ -6,6 +6,8 @@ import re
 _UNASSIGNED = {"", "unassigned", "no project", "a classificar"}
 _WORD = re.compile(r"[^\w]+", re.UNICODE)
 _AGE = 168 * 60 * 60
+_PROJECT_EXCLUSIONS = ("hidden", "mirror", "auto", "conflict", "ambiguous", "archived", "shelved",
+                       "live", "running", "pending", "dependent", "dependency")
 
 
 def _norm(value):
@@ -33,6 +35,27 @@ def _profile(row):
     return str(row.get("profile") or row.get("account") or "").strip().casefold()
 
 
+def _path_key(value):
+    """Compare absolute local paths using the syntax of the recorded path."""
+    if not isinstance(value, str) or not value or any(ord(char) < 32 for char in value):
+        return None
+    windows = re.match(r"^[A-Za-z]:[/\\]", value)
+    if windows:
+        path = value[2:].replace("\\", "/")
+    elif value.startswith("/") and not value.startswith("//"):
+        path = value
+    else:
+        return None
+    parts = tuple(part for part in path.split("/") if part)
+    if not parts or any(part in (".", "..") for part in parts):
+        return None
+    if windows:
+        if any(part.endswith((".", " ")) or re.search(r'[<>:"|?*]', part) for part in parts):
+            return None
+        return value[:2].lower(), tuple(part.lower() for part in parts)
+    return "/", parts
+
+
 def suggest(rows: list[dict], folders: list[dict], now: float) -> list[dict]:
     """Suggest a project only from unique, inspectable metadata evidence.
 
@@ -43,42 +66,53 @@ def suggest(rows: list[dict], folders: list[dict], now: float) -> list[dict]:
     candidates = []
     for folder in folders:
         name = folder.get("name")
-        if not isinstance(name, str) or not name.strip():
+        if (not isinstance(name, str) or not name.strip()
+                or any(folder.get(key) for key in _PROJECT_EXCLUSIONS)
+                or _norm(folder.get("category")) == "archive"):
             continue
-        candidates.append((folder, name.strip(), _norm(name)))
+        path = _path_key(folder.get("path"))
+        if folder.get("path") and path is None:
+            continue
+        candidates.append((path, _profile(folder), name.strip(), _norm(name)))
 
     results = []
     for index, row in enumerate(rows):
         if str(row.get("project", "")).strip().casefold() not in _UNASSIGNED:
             continue
-        if row.get("hidden") or row.get("mirror") or row.get("kind") in ("turn","archive") or row.get("auto") or row.get("conflict") or row.get("ambiguous"):
+        if row.get("kind") in ("turn", "archive") or any(row.get(key) for key in _PROJECT_EXCLUSIONS):
             continue
-        title = _norm(row.get("title"))
-        # Exact repository/project path metadata is stronger than a title.
-        row_path = row.get("cwd") or row.get("path") or row.get("project_path")
-        matched = []
-        if isinstance(row_path, str) and row_path.strip():
-            normalized_path = row_path.replace("\\", "/").rstrip("/").casefold()
-            for folder, name, _ in candidates:
-                fpath = folder.get("path")
-                if isinstance(fpath, str) and fpath.replace("\\", "/").rstrip("/").casefold() == normalized_path:
-                    if _profile(row) and _profile(folder) and _profile(row) != _profile(folder):
-                        continue
-                    matched.append((folder, name, "Project path matches folder metadata", "high"))
-        if not matched and title:
-            for folder, name, norm_name in candidates:
-                if len(norm_name) < 5 or not re.search(r"(?<!\w)" + re.escape(norm_name) + r"(?!\w)", title):
+        profile = _profile(row)
+        eligible = [c for c in candidates if not profile or not c[1] or c[1] == profile]
+        explicit = [row[key] for key in ("workspacePath", "cwd", "project_path")
+                    if row.get(key) not in (None, "")]
+        if not explicit and row.get("path"):
+            explicit.append(row["path"])
+        if explicit:
+            paths = {_path_key(path) for path in explicit}
+            if None in paths or len(paths) != 1:
+                continue
+            path = paths.pop()
+            matched = [c for c in eligible if c[0] == path]
+            reason, confidence = "Project path matches folder metadata", "high"
+            # Only native readers can assert this field. Never inspect a
+            # filesystem path supplied by an imported conversation.
+            if not matched and row.get('derivedFolder') and path[1][-1] in (
+                    'src','tests','docs','scripts','app','reports'):
+                parent=(path[0],path[1][:-1])
+                if any(c[0]==path for c in candidates):
                     continue
-                if _profile(row) and _profile(folder) and _profile(row) != _profile(folder):
-                    continue
-                matched.append((folder, name, "Project name appears in conversation title", "low"))
-        # Resolve only a single distinct folder record; same display names in
-        # different profiles or locations remain ambiguous.
-        unique = {(f.get("path"), _profile(f), name): (f, name, reason, confidence)
-                  for f, name, reason, confidence in matched}
+                matched=[c for c in eligible if c[0]==parent]
+                reason="Recorded work folder is a standard subfolder of this project"
+        else:
+            title = _norm(row.get("title"))
+            matched = [c for c in eligible if len(c[3]) >= 5 and f" {c[3]} " in f" {title} "]
+            reason, confidence = "Project name appears in conversation title", "low"
+        unique = {(path, scope, name) for path, scope, name, _ in matched}
         if len(unique) != 1:
             continue
-        _, name, reason, confidence = next(iter(unique.values()))
+        _, scope, name = unique.pop()
+        if scope and scope != profile:
+            continue
         results.append({"uid": row.get("uid", index), "project": name,
                         "reason": reason, "confidence": confidence})
     return results

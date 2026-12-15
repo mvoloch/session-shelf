@@ -870,3 +870,17 @@ label.row {
 dialog select {
   max-width: 55%;
 }
+
+dialog .noteField {
+  display:block;
+  width:100%;
+  padding:12px;
+  margin:6px 0 16px;
+  border:1px solid #b4bdd0;
+  border-radius:9px;
+  font:inherit;
+  resize:vertical;
+  color:inherit;
+  background:transparent;
+}
+dialog .noteField:focus {outline:2px solid #716cff;}

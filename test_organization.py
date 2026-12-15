@@ -26,6 +26,45 @@ class Organization(unittest.TestCase):
         found = suggest(rows, folders, 0)
         self.assertEqual([(x["project"], x["confidence"]) for x in found], [("Atlas", "high")])
 
+    def test_workspace_path_precedes_title_and_normalizes_windows_spelling(self):
+        rows = [{"project": "Unassigned", "title": "Fix Orion release", "profile": "Work",
+                 "workspacePath": "C:/Projects/ATLAS/", "cwd": r"c:\projects\atlas",
+                 "path": r"C:\Transcripts\session.jsonl"}]
+        folders = [{"name": "Atlas", "path": r"c:\Projects\Atlas"},
+                   {"name": "Orion", "path": r"C:\Projects\Orion"}]
+        self.assertEqual(suggest(rows, folders, 0), [{"uid": 0, "project": "Atlas",
+                         "reason": "Project path matches folder metadata", "confidence": "high"}])
+
+    def test_uncertain_explicit_paths_do_not_fall_back_to_title(self):
+        folder = {"name": "Atlas", "path": "/work/Atlas"}
+        for paths in ({"workspacePath": "/work/atlas"}, {"workspacePath": "/work/Atlas/src"},
+                      {"workspacePath": "/work/../work/Atlas"}, {"workspacePath": "work/Atlas"},
+                      {"workspacePath": "/work/Atlas", "cwd": "/work/Orion"}):
+            with self.subTest(paths=paths):
+                self.assertEqual(suggest([{"title": "Fix Atlas", **paths}], [folder], 0), [])
+
+    def test_exact_path_does_not_cross_profile_boundaries(self):
+        folders = [{"name": "Atlas", "path": "/work/atlas", "profile": "Work"},
+                   {"name": "Orion", "path": "/personal/orion", "profile": "Personal"}]
+        rows = [{"title": "Fix Orion", "workspacePath": "/work/atlas", "profile": "Personal"},
+                {"title": "Fix Atlas", "workspacePath": "/work/atlas"}, {"title": "Fix Atlas"}]
+        self.assertEqual(suggest(rows, folders, 0), [])
+
+    def test_multiple_projects_at_exact_path_are_ambiguous(self):
+        rows = [{"title": "Fix Atlas", "workspacePath": "/work/atlas"}]
+        folders = [{"name": "Atlas", "path": "/work/atlas"},
+                   {"name": "Orion", "path": "/work/atlas/"}]
+        self.assertEqual(suggest(rows, folders, 0), [])
+
+    def test_excludes_archived_and_active_rows(self):
+        folders = [{"name": "Atlas", "path": "/work/atlas"}]
+        for flag in ("hidden", "mirror", "auto", "conflict", "ambiguous", "archived", "shelved",
+                     "live", "running", "pending", "dependent", "dependency"):
+            with self.subTest(flag=flag):
+                self.assertEqual(suggest([{"workspacePath": "/work/atlas", flag: True}], folders, 0), [])
+        self.assertEqual(suggest([{"workspacePath": "/work/atlas"}],
+                                 [{**folders[0], "category": "Archive"}], 0), [])
+
     def test_does_not_leak_title_or_message_content_in_reason(self):
         secret = "PRIVATE-NEVER-COPY"
         result = suggest([{"project": "Unassigned", "title": secret}], [], 0)

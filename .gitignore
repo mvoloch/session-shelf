@@ -98,3 +98,11 @@
 !build15.py
 !PREVIEW15.md
 !library.js
+!handoff.py
+!test_handoff.py
+!copy_groups.py
+!test_copy_groups.py
+!continuity.js
+!build16.py
+!PREVIEW16.md
+!test_continuity.py

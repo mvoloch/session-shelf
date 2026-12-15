@@ -202,6 +202,11 @@ function row(r, reason = "") {
       ? "Suggested · " + esc(r.suggestion)
       : label(r.project),
     r.kind === "turn" ? "Activity note" : source(r.source),
+    r.copyUids?.length
+      ? r.copyUids.length + " linked"
+      : Number.isInteger(r.primaryUid)
+        ? "Linked copy"
+        : "",
     esc(reason),
   ]
     .filter(Boolean)
@@ -782,7 +787,7 @@ function draw() {
   $("foot").innerHTML =
     '<b><i class="dot pulse"></i>' +
     (db.demo ? "Sample data" : "Local workspace") +
-    "</b><small>Session Shelf · Preview 15</small>";
+    "</b><small>Session Shelf · Preview 16</small>";
   $("crumb").innerHTML =
     "<span>" +
     (Object.keys(names).indexOf(page) < 6 ? "Workspace" : "Maintenance") +
@@ -825,7 +830,7 @@ function popup(html) {
 function detail(r) {
   const edit = !["archive", "turn"].includes(r.kind);
   popup(
-    `<div class="flex">${mark(r.source)}${source(r.source)} · ${date(r.time)}</div><h2>${label(r.title)}</h2><p>${label(r.project)} · ${esc(r.id)}</p><p class="wrap">${esc(r.reason || "")}</p><div class="flex">${r.launch ? btn("launch", db.connected ? "Review destination" : "Open in " + source(r.destination) + " ↗", r.uid, "primary") : ""}${btn("read", "Read session", r.uid)}${btn("related", "Related timeline", r.uid)}${btn("copy", "Copy ID", r.uid)}</div><pre id="text">${esc(r.last) || "No preview available."}</pre>${edit ? '<div class="flex">' + btn("title", "Edit title", r.uid) + btn("assign", "Change project", r.uid) + btn("hidden", r.hidden ? "Unhide" : "Hide", r.uid) + "</div><small>These edits only affect Session Shelf.</small>" : ""}${r.native ? '<section><h3>Original app</h3><div class="flex">' + btn("rename", "Rename in app", r.uid) + (r.archived || (r.time && !r.running && Date.now() / 1000 - r.time > 604800) ? btn("native", r.archived ? "Unarchive in app" : "Archive in app", r.uid) : "") + "</div></section>" : ""}`,
+    `<div class="flex">${mark(r.source)}${source(r.source)} · ${date(r.time)}</div><h2>${label(r.title)}</h2><p>${label(r.project)} · ${esc(r.id)}</p><p class="wrap">${esc(r.reason || "")}</p><div class="flex">${r.launch ? btn("launch", db.connected ? "Review destination" : "Open in " + source(r.destination) + " ↗", r.uid, "primary") : ""}${btn("read", "Read session", r.uid)}${btn("related", "Related timeline", r.uid)}${btn("copy", "Copy ID", r.uid)}</div>${continuityActions(r)}<pre id="text">${esc(r.last) || "No preview available."}</pre>${edit ? '<div class="flex">' + btn("title", "Edit title", r.uid) + btn("assign", "Change project", r.uid) + btn("hidden", r.hidden ? "Unhide" : "Hide", r.uid) + "</div><small>These edits only affect Session Shelf.</small>" : ""}${r.native ? '<section><h3>Original app</h3><div class="flex">' + btn("rename", "Rename in app", r.uid) + (r.archived || (r.time && !r.running && Date.now() / 1000 - r.time > 604800) ? btn("native", r.archived ? "Unarchive in app" : "Archive in app", r.uid) : "") + "</div></section>" : ""}`,
   );
 }
 function toast(s, wait = false) {
@@ -891,6 +896,7 @@ async function act(a, v) {
     value = $("value")?.value,
     approved = a.startsWith("yes-");
   if (approved) a = a.slice(4);
+  if (a.startsWith("transfer") && !db.tour && r) return transferAction(a, r);
   if (
     db &&
     !db.tour &&
@@ -918,7 +924,7 @@ async function act(a, v) {
     return popup(
       "<h2>Ready for your own workspace?</h2>" +
         note(
-          "Close this tour. Open Session Shelf 15 from Start. Disk tools there act on real files even while examples are visible.",
+          "Close this tour. Open Session Shelf 16 from Start. Disk tools there act on real files even while examples are visible.",
         ) +
         line(
           "Discover",
@@ -1020,17 +1026,19 @@ async function act(a, v) {
     reset("sessions");
     q.value = query;
     related = new Map(
-      (result.matches || result).map((i) => [
-        i,
-        a === "full" ? "Text match" : "Similar meaning",
-      ]),
+      (result.matches || result)
+        .filter((i) => db.rows[i] && !db.rows[i].hidden && !db.rows[i].auto)
+        .map((i) => [
+          db.rows[i].primaryUid ?? i,
+          a === "full" ? "Text match" : "Similar meaning",
+        ]),
     );
     if (db.connected)
       db.notice =
         (db.notice || "").split("Message search ·")[0] +
         "Message search · First 120,000 characters per conversation. " +
         num(result.errors) +
-        " cards or records without searchable text, changed or skipped. Hidden items, copies and automations are excluded from results.";
+        " cards or records without searchable text, changed or skipped. Linked matches appear under the main conversation. Hidden items and automations are excluded.";
     if (result.errors)
       toast(num(result.errors) + " records could not be read.");
   } else if (["launch", "course", "folder", "companion"].includes(a)) {

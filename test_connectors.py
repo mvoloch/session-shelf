@@ -62,6 +62,13 @@ class ConnectorTests(unittest.TestCase):
             type='response_item',payload=dict(role='user',content='Hello'))))
         lib=connectors.Library().load(['a','b'],50)
         self.assertEqual(len(lib.rows),2)
+        state=self.call('connector-open',ids=['a','b'],limit=50)['value']
+        self.assertEqual(state['rows'][0]['copyUids'],[1])
+        self.assertEqual(state['rows'][1]['primaryUid'],0)
+        self.assertTrue(state['rows'][1]['mirror'])
+        self.assertFalse(state['rows'][1]['launch'])
+        self.assertTrue(state['rows'][0]['launch'])
+        self.assertIn('Hello',self.call('read',uid=1)['value'])
         self.assertIn('Hello',lib.read(1))
         with patch('t3library.read',return_value='Unrelated'):
             self.assertEqual(lib.search('HELLO')['matches'],[1])
