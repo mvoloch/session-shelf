@@ -96,6 +96,7 @@ def disk_info(folder):
 
 class Workspace:
     def __init__(self,private=None):
+        self.tour=False
         self.private=private
         self.base=private.base if private else Path.home()/'.session-shelf'
         self.care=self.base/'disk-care'
@@ -162,10 +163,10 @@ class Workspace:
         for i,r in enumerate(rows):
             t=self.topics.times[i]
             result.append(dict(r,uid=i,time=t or 0,last=str(r.get('last') or '')[:360]))
-        expiry=cleanup.read_json(self.care/'retention.json',{}).get('expire_after_days')==7
-        response=dict(batch=batch,expiry=expiry,rules=list(cleanup.RULES),rows=result,version=self.version,folders=dirs,private=bool(self.private),
+        expiry=not self.tour and cleanup.read_json(self.care/'retention.json',{}).get('expire_after_days')==7
+        response=dict(tour=self.tour,batch=batch,expiry=expiry,rules=list(cleanup.RULES),rows=result,version=self.version,folders=dirs,private=bool(self.private),
                       demo=self.demo,notice=self.private.notice if self.private else self.notice,
-                      disk=disk_info(self.growth),topics=self.topics.suggestions())
+                      disk=None if self.tour else disk_info(self.growth),topics=self.topics.suggestions())
         if self.private:response['archives']=self.private.archives()
         return response
 

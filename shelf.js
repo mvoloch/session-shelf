@@ -258,6 +258,40 @@ function chart(arr, bars) {
   return `<svg class="spark" viewBox="0 0 96 48" aria-hidden="true">${bars ? arr.map((n, i) => `<rect x="${i * 16}" y="${y(n)}" rx="3" width="10" height="${43 - y(n)}" fill="${i ? "#ade3d6" : "#2aaf95"}"/>`).join("") : `<polygon points="0,45 ${line} 96,45" fill="#efefff"/><polyline points="${line}" fill="none" stroke="#7073e8" stroke-width="2.6" stroke-linejoin="round"/>`}</svg>`;
 }
 function home() {
+  if (db.tour)
+    return (
+      heading(
+        "Find the conversation you lost",
+        "Practice with fictional conversations. Nothing here changes your files.",
+      ) +
+      panel(
+        "Your first five minutes",
+        line(
+          "1   Find the release plan",
+          "Search for release. Look for Atlas in three different tools.",
+          btn("tour-search", "Try search", "", "primary"),
+        ) +
+          line(
+            "2   Follow the work",
+            "Open Plan the release checklist. Choose Related timeline to see earlier work.",
+            btn("detail", "Open the plan", 0),
+          ) +
+          line(
+            "3   Keep a conversation handy",
+            "Click a star beside a result. Open Favorites to check it.",
+            btn("tour-stars", "See favorites"),
+          ) +
+          line(
+            "4   Explore safely",
+            "Learn what the full workspace reads before connecting your own files.",
+            btn("tour-next", "Next steps"),
+          ),
+      ) +
+      note(
+        "This guided tour resets when closed. Only fictional examples are available. Select Overview to return here.",
+      )
+    );
+
   const d = db.disk,
     ratio = Math.round(100 * (1 - d.free / d.total)),
     days = Array(7).fill(0);
@@ -434,7 +468,9 @@ function sessions() {
         ? btn("sort", reverse ? "Oldest first ↑" : "Newest first ↓")
         : db.private
           ? btn("companion", "Open remote dashboard ↗")
-          : btn("import", "Open sessions", "", "primary"),
+          : db.tour
+            ? btn("nav", "Return to tour", "home")
+            : btn("import", "Open sessions", "", "primary"),
     ) +
     (time && !related && !q.value
       ? '<div class="filters">' +
@@ -713,6 +749,11 @@ function draw() {
     Object.keys(names).slice(0, 5).map(nav).join("") +
     "<h4>Maintenance</h4>" +
     Object.keys(names).slice(5).map(nav).join("");
+  if (db.tour)
+    $("nav").innerHTML =
+      "<h4>Guided tour</h4>" +
+      ["home", "sessions", "timeline"].map(nav).join("") +
+      btn("tour-next", "Next steps");
   $("shortcuts").innerHTML =
     "<h4>Quick access</h4>" +
     groups
@@ -838,6 +879,43 @@ async function act(a, v) {
     value = $("value")?.value,
     approved = a.startsWith("yes-");
   if (approved) a = a.slice(4);
+  if (db?.tour && a === "tour-search") {
+    modal.close();
+    reset("sessions");
+    q.value = "release";
+    q.oninput();
+    return;
+  }
+  if (db?.tour && a === "tour-stars") {
+    modal.close();
+    reset("sessions");
+    filter = "Favorites";
+    draw();
+    return;
+  }
+  if (db?.tour && a === "tour-next")
+    return popup(
+      "<h2>Ready for your own workspace?</h2>" +
+        note(
+          "Close this tour. Open Session Shelf 13 - Workspace from Start. Disk tools there act on real files even while examples are visible.",
+        ) +
+        line(
+          "Discover",
+          "Scan this computer to list tools and drives. Save only the profiles you intend to inspect.",
+        ) +
+        line(
+          "Read",
+          "Choose Read sessions for one supported local profile. You can also import a copy of a JSONL transcript.",
+        ) +
+        line(
+          "Protect",
+          "Use a disposable folder to practice backup and recovery. Skip cleanup during this pilot.",
+        ) +
+        line(
+          "Send feedback",
+          "Which task was confusing? What did you expect instead? Leave out private paths, messages and passwords.",
+        ),
+    );
   if (a.startsWith("ops-")) return handleOps(a, v, approved);
   if (
     (a === "nav" && ["assessment", "activity"].includes(v)) ||

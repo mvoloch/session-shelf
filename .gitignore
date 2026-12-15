@@ -69,3 +69,8 @@
 !test_operations_core.py
 !test_desktop_ops.py
 !PILOT.md
+!tour.py
+!Install.cmd
+!install.py
+!START-HERE.md
+!test_tour.py

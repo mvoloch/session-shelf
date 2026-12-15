@@ -1,5 +1,7 @@
 # Session Shelf
 
+**First visit? [Start the guided tour](START-HERE.md).** Download the Preview 13 source ZIP, extract all files and open Install.cmd on Windows 11. The tour is isolated from real conversations.
+
 [Prototype acceptance plan](PROTOTYPE.md) covers proposed workflows, safety checks and release criteria.
 
 Find a conversation, follow a topic across tools and see what is taking up disk space. Start with the [Preview 13 pilot guide](PILOT.md) for assessment, organization, protection, recovery and job history. Preview 7 introduced [Discovery](DISCOVERY.md) for Windows and Linux storage and AI tool metadata. Use the source setup below for this preview.
