@@ -282,7 +282,7 @@ const goals = {
   tidy: [
     "sessions",
     "sessions",
-    "Tidy sidebars",
+    "Unbloat sidebars",
     "Keep recent work visible and older chats accessible.",
   ],
   space: [
@@ -350,7 +350,7 @@ function goalHint() {
     group:
       "Choose Organize sessions to review suggested matches. Check the evidence before applying labels. Your project folders stay in place.",
     tidy: db.private
-      ? "Open Details to review daily sidebar care. To try fictional chats, open the portable library and choose Overview → Tidy sidebars."
+      ? "Open Details to review daily sidebar care. To try fictional chats, open the portable library and choose Overview → Unbloat sidebars."
       : "Try Test safely with fictional chats. Quiet filters only this library. Choose apps is a separate pilot for disposable profiles and can change the original sidebar.",
     space:
       "Scan now measures temporary files without moving them. Review eligible groups before quarantine. Moving files on the same drive does not free space yet.",

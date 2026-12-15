@@ -8,7 +8,7 @@ Ask a novice participant to open **Session Shelf 20 → Overview** and, in their
 
 - **Find a conversation** — locate a named sample conversation.
 - **Organize sessions** — understand how to group or arrange sample sessions.
-- **Tidy sidebars** — identify what would change in a connected app and how to skip safely.
+- **Unbloat sidebars** — identify what would change in a connected app and how to skip safely.
 - **Free up space** — identify what may be removed and what review or recovery is available.
 - **Protect my history** — identify how to preserve or recover sample history.
 - **Automate checks** — explain what runs, when, and whether it changes anything.
@@ -21,7 +21,7 @@ Confirm that Overview clearly labels sample/demo content and does not make it lo
 
 ## Existing sidebar safety
 
-If **Tidy sidebars** is explored beyond its Overview description, use only an isolated Windows account with disposable Codex or Claude profiles containing fictional sessions. The feature must be off by default. Skipping leaves the original sidebar untouched. Select one profile at a time; review each proposed change and its reason; active, pinned/favorite, recent, uncertain, and otherwise protected items must be excluded. Nothing changes until the participant selects items and confirms that run. Compare before and after, then use **Undo latest batch** and confirm restoration. Stop if a candidate is ambiguous, a protected item changes, or undo is unavailable or incomplete. Never use a real work profile for this pilot.
+If **Unbloat sidebars** is explored beyond its Overview description, use only an isolated Windows account with disposable Codex or Claude profiles containing fictional sessions. The feature must be off by default. Skipping leaves the original sidebar untouched. Select one profile at a time; review each proposed change and its reason; active, pinned/favorite, recent, uncertain, and otherwise protected items must be excluded. Nothing changes until the participant selects items and confirms that run. Compare before and after, then use **Undo latest batch** and confirm restoration. Stop if a candidate is ambiguous, a protected item changes, or undo is unavailable or incomplete. Never use a real work profile for this pilot.
 
 ## Acceptance checklist
 

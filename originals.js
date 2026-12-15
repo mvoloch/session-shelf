@@ -14,7 +14,7 @@ function originalQuestion(saved) {
   return panel(
     "Original sidebars",
     line(
-      "Would you like to tidy up your Codex or Claude sidebar too?",
+      "Would you like to unbloat your Codex or Claude sidebar too?",
       "Optional · Off by default. Archive selected inactive conversations in the original app. Your files and messages are kept.",
     ) +
       '<div class="filters">' +
