@@ -757,6 +757,123 @@ function vault() {
     )
   );
 }
+function pageHelp(k) {
+  if (db.tour)
+    return {
+      home: [
+        "Explore Shelf with fictional conversations.",
+        "Choose Sessions, then open a sample title.",
+        "Close the tour to reset the examples.",
+      ],
+      sessions: [
+        "Practice finding a conversation.",
+        "Type part of a sample title in the search box. Open a result to see its details.",
+        "Only examples appear here.",
+      ],
+      timeline: [
+        "See how a topic developed.",
+        "Search for a word from a sample title and compare the dates.",
+        "Similar titles are suggestions. No conversations are merged.",
+      ],
+    }[k];
+  return {
+    home: [
+      "Decide where to start.",
+      db.demo
+        ? "For your own history, start in Setup. Then use Connectors to read the profiles you chose."
+        : "Open Sessions to resume work or Storage to investigate disk usage.",
+      db.demo
+        ? "The conversation list shows examples. Disk and backup tools still act on real files."
+        : "Opening a section alone does not archive conversations.",
+    ],
+    discovery: [
+      "Choose what Shelf can see.",
+      "Scan this computer, select a device, drives and app profiles, then review the folders and schedule. Save the plan.",
+      "Saving remembers your choices. Use Connectors to load conversations. Backups and daily jobs need separate actions.",
+    ],
+    sessions: [
+      "Find a conversation and decide what to do with it.",
+      "Search for a few words. Try History for older chats. Open a title to read it or check where it will reopen.",
+      db.private
+        ? "Change project updates a Shelf label. Actions under Original app affect that app. For practice, go to Connectors → Open portable library → Sessions → Test safely."
+        : "Quiet hides older items in Shelf. Test safely uses examples. Choose apps starts a separate review before you can archive in the original app.",
+    ],
+    timeline: [
+      "Reconstruct a topic across apps.",
+      "Type a topic in the search box. Narrow by source or project and change the sort order to start at the beginning.",
+      "Matching conversations stay separate. A similar title alone does not prove a connection.",
+    ],
+    projects: [
+      "Group conversations that belong together.",
+      "Choose Organize sessions. Review the proposed project for each title before applying labels.",
+      "Project labels change in Shelf only. Undo last batch reverses the latest assignment. Check Git copies compares working folders.",
+    ],
+    connectors: db.private
+      ? [
+          "See which apps supply your history.",
+          "Check the counts by source. Choose Open portable library to try other sources or practice with examples.",
+          "A separate window opens. Your managed history stays here.",
+        ]
+      : [
+          "Bring your selected histories into one search.",
+          "Save profiles in Setup first. Tick Include next to each profile you want, then choose Read selected.",
+          "Check the resulting list in Sessions. Disconnect returns to samples and keeps the original files.",
+        ],
+    assessment: [
+      "Find out what is using space before cleaning.",
+      "Choose Assess sources for your saved plan or Inspect folder for one location. Open Review to see the findings.",
+      "A scan reads files and reports what it could check. It does not move or delete them.",
+    ],
+    activity: [
+      "Check whether a scheduled job actually ran.",
+      "Open Details for a recent run. Check for skipped locations and failures before relying on the result.",
+      "Run now starts an assessment. Daily assessment changes the schedule, not the cleanup rules.",
+    ],
+    storage: [
+      "Find folders and files that grew.",
+      db.private
+        ? "Choose Refresh readings and compare the largest changes."
+        : "Choose Measure folder. Measure the same location again later to see what changed.",
+      "The difference shows growth. It does not tell you how much you can safely remove.",
+    ],
+    care: [
+      "Review temporary files before moving them.",
+      "Choose Scan now. Eligible means the files match a rule. Protect excludes a group. Quarantine moves eligible files aside.",
+      db.expiry
+        ? "Automatic expiration is on. Restore files before the seven-day deadline."
+        : "Expiration is off. Use Restore to bring files back. Quarantine on the same drive still uses space.",
+    ],
+    review: [
+      "Identify old files that need a human decision.",
+      db.private
+        ? "Choose Load latest report. Check the path, age and size of each item."
+        : "Choose Inspect folder or Open report. Check the path, age and size of each item.",
+      "This list is read-only. Check for dependencies and a recoverable backup before removing anything.",
+    ],
+    vault: [
+      "Keep a recoverable copy of your work.",
+      db.private
+        ? "Choose Request backup. Check the resulting archive and keep the recovery key separately."
+        : "Check backup space, then choose Protect folder. Select the Restic backup program and a destination. Keep the password separately.",
+      "Use Recover folder to restore into an empty location and open the restored files before relying on a backup.",
+    ],
+  }[k];
+}
+function showPageHelp() {
+  const [why, how, effect] = pageHelp(page);
+  popup(
+    "<h2>" +
+      esc(names[page]) +
+      "</h2><p>" +
+      esc(why) +
+      "</p>" +
+      line("How to use it", how) +
+      line("What to expect", effect) +
+      '<div class="flex">' +
+      btn("close", "Got it", "", "primary") +
+      "</div>",
+  );
+}
 function draw() {
   const nav = (k) =>
     btn(
@@ -776,6 +893,8 @@ function draw() {
       "<h4>Guided tour</h4>" +
       ["home", "sessions", "timeline"].map(nav).join("") +
       btn("tour-next", "Next steps");
+  for (const item of $("nav").querySelectorAll("[data-action=nav]"))
+    item.title = pageHelp(item.dataset.v)[0];
   $("shortcuts").innerHTML =
     "<h4>Quick access</h4>" +
     groups
@@ -799,6 +918,11 @@ function draw() {
     (Object.keys(names).indexOf(page) < 6 ? "Workspace" : "Maintenance") +
     " &nbsp; / </span>" +
     names[page];
+  if (!$("pageHelp"))
+    $("crumb").insertAdjacentHTML(
+      "afterend",
+      '<button id="pageHelp" class="link" data-action="page-help">How to use</button>',
+    );
   $("content").innerHTML =
     (db.notice ? '<div class="notice">' + esc(db.notice) + "</div>" : "") +
     (page === "vault"
@@ -897,6 +1021,7 @@ function confirmAction(title, description, a, v) {
 
 async function act(a, v) {
   if (busy) return;
+  if (a === "page-help") return showPageHelp();
   let uid = Number(v),
     r = db?.rows[uid],
     value = $("value")?.value,

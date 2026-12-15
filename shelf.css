@@ -884,3 +884,12 @@ dialog .noteField {
   background:transparent;
 }
 dialog .noteField:focus {outline:2px solid #716cff;}
+
+#pageHelp {white-space:nowrap; flex:none; font-size:13px}
+.practicePass {background:#edf9f5; color:#135d4a; padding:14px 18px; border-radius:12px; margin:4px 0 10px}
+.practicePass small {color:#306856; display:block; white-space:normal; line-height:1.5}
+.practiceSteps {display:grid;grid-template-columns:repeat(3,minmax(0,1fr)); margin:12px 0;gap:10px}
+.practiceSteps div + div {border-left:1px solid #b9ded1;padding-left:14px}
+.pilotExtra summary {cursor:pointer; font-weight:600; color:#4847ad}
+.pilotExtra li {margin:8px 0;line-height:1.5}
+@media(max-width:600px){.practiceSteps{grid-template-columns:1fr}.practiceSteps div+div{border:0;padding:0}}

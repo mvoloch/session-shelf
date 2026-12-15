@@ -153,57 +153,83 @@ async function pilotReview(action) {
     }
   }
   const ok = rehearsal?.status === "passed";
-  const result = !rehearsal
-    ? ""
-    : ok
-      ? line(
-          "Practice passed",
-          rehearsal.archived +
-            " archived · " +
-            rehearsal.protected +
-            " protected · " +
-            rehearsal.restored +
-            " restored",
-        )
-      : note(
-          "Practice could not be verified. Stop here and record the result.",
-        );
+  const codexOK = cliResult === "passed";
+  const done = ok && codexOK;
+  const problem = (rehearsal && !ok) || (cliResult && !codexOK);
+  const title = done
+    ? "Both checks passed"
+    : problem
+      ? "Check the results below"
+      : ok || codexOK
+        ? "One check passed"
+        : "Try archiving without risking your chats";
+  const subtitle = done
+    ? "Your own conversations stayed where they were. You can close this window."
+    : problem
+      ? "Only temporary examples were used. Do not try this on a real profile if a check failed."
+      : "See how an inactive conversation can leave a sidebar and come back. Each check uses temporary examples. Choose either one.";
+  const path = (before, middle, end) =>
+    '<div class="practiceSteps">' +
+    [before, middle, end]
+      .map(
+        (text, i) =>
+          "<div><small>" +
+          ["Before", "After archive", "After undo"][i] +
+          "</small><strong>" +
+          text +
+          "</strong></div>",
+      )
+      .join("") +
+    "</div>";
   popup(
-    "<h2>Test the sidebar safely</h2>" +
+    '<h2 role="status">' +
+      title +
+      "</h2><p>" +
+      subtitle +
+      "</p>" +
       line(
-        "1 · Practice with fictional cards",
-        "Run the Claude Code card adapter on temporary files. This does not open an app or change your profiles.",
+        "Claude · Sample conversations",
+        "Check that only an old, inactive conversation moves.",
         btn(
           "original-practice",
           rehearsal ? "Run again" : "Run practice",
           "",
-          "primary",
+          rehearsal ? "secondary" : "primary",
         ),
       ) +
-      result +
+      (ok
+        ? '<div class="practicePass"><b>Practice passed</b>' +
+          path(
+            rehearsal.eligible + rehearsal.protected + " examples",
+            rehearsal.archived + " archived",
+            rehearsal.restored + " restored",
+          ) +
+          "<small>The pinned, active, recent and linked examples stayed in place. The restored item matched the original.</small></div>"
+        : rehearsal
+          ? note(
+              "Practice could not be verified. Stop here and record the result.",
+            )
+          : "") +
       line(
-        "Optional Codex check",
-        "Run the installed Codex command on one fictional conversation in a temporary profile. No sign-in required.",
-        btn("original-codex-test", "Test Codex"),
+        "Codex · Temporary profile",
+        "Check that the installed Codex command can bring a conversation back with its messages intact.",
+        btn("original-codex-test", cliResult ? "Run again" : "Test Codex"),
       ) +
-      (cliResult
-        ? note(
-            cliResult === "passed"
-              ? "Codex archived and restored the test transcript unchanged."
-              : cliResult === "unavailable"
+      (codexOK
+        ? '<div class="practicePass"><b>Codex check passed</b>' +
+          path("1 example", "1 archived", "1 restored") +
+          "<small>The file returned to its original location with all messages unchanged.</small></div>"
+        : cliResult
+          ? note(
+              cliResult === "unavailable"
                 ? "No supported Codex installation found."
                 : "Codex check failed. Stop here and record the result.",
-          )
-        : "") +
-      line(
-        "2 · Check the original app separately",
-        "Only in an isolated Windows account with disposable profiles. In Setup, select a supported profile and save. In Sessions, choose apps and review one conversation inactive for more than seven days. Close the app before confirming. Reopen and compare recent and pinned items. Close again, undo the latest batch and reopen to check messages.",
-      ) +
-      note(
-        "Practice cannot verify what appears in Codex or Claude. If anything differs, stop and record it. No eligible conversations? Mark the step blocked.",
-      ) +
+            )
+          : "") +
+      "<p>These checks use temporary files. They do not show or change the sidebars in your apps.</p>" +
+      '<details class="pilotExtra"><summary>Optional · Check a disposable account</summary><ol><li>Use an isolated Windows account with fictional data only. Save a test profile in Setup.</li><li>In Sessions, choose apps and review one conversation older than the inactivity limit. Close the app before confirming.</li><li>Reopen the app and check that recent and pinned items stayed visible.</li><li>Close it again, undo the latest batch in Shelf, then reopen it to check messages. Stop if anything differs.</li></ol></details>' +
       '<div class="flex">' +
-      btn("close", "Close") +
+      btn("close", done ? "Done" : "Close", "", "primary") +
       btn("original-report", "Record test result") +
       "</div>",
   );

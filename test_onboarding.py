@@ -41,6 +41,12 @@ class OnboardingTest(unittest.TestCase):
             page.wait_for_function("window.ready && !busy")
             def click(action):
                 page.locator('[data-action="'+action+'"]').first.click()
+            self.assertEqual(page.locator('nav [data-action=nav][title]').count(),12)
+            self.assertTrue(page.evaluate("Object.keys(names).every(k=>pageHelp(k).length===3)"))
+            click('page-help')
+            page.get_by_text('How to use it',exact=True).wait_for()
+            page.get_by_text('What to expect',exact=True).wait_for()
+            click('close')
             if width==860:
                 page.locator('nav [data-v="discovery"]').click()
             else:
@@ -129,6 +135,14 @@ class OnboardingTest(unittest.TestCase):
                 click('original-pilot')
                 click('original-practice')
                 page.get_by_text('Practice passed',exact=True).wait_for()
+                with patch('lab19.practice_codex',return_value=dict(status='passed')):
+                    click('original-codex-test')
+                    page.get_by_text('Both checks passed',exact=True).wait_for()
+                    self.assertEqual(page.locator('.practicePass').count(),2)
+                    self.assertEqual(page.locator('dialog .notice').count(),0)
+                    self.assertTrue(page.evaluate("modal.scrollWidth<=modal.clientWidth"))
+                    self.assertIn("You can close",page.inner_text('dialog'))
+                    self.assertFalse(page.locator('.pilotExtra ol').is_visible())
                 with patch('lab19.cli_resume._executable',side_effect=ValueError):
                     click('original-codex-test')
                     page.get_by_text('No supported Codex installation found.',exact=True).wait_for()
