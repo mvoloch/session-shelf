@@ -835,3 +835,38 @@ dialog p {
 label.row {
   cursor: pointer;
 }
+
+.setupSteps {
+  display: flex;
+  gap: 6px;
+  margin: 10px 0 24px;
+  flex-wrap: wrap;
+  background: #e9ecf7;
+  border-radius: 12px;
+  padding: 5px;
+}
+.setupSteps > * {
+  flex: 1;
+  min-width: 92px;
+  text-align: center;
+  font-size: 13px;
+  padding: 10px 5px;
+  border: 0;
+  box-shadow: none;
+}
+.setupSteps span {
+  color: #596481;
+}
+.setupSteps button:not(.primary) {
+  background: transparent;
+}
+.setupSteps .passed {
+  color: #4741bd;
+}
+.setupSteps button:hover:not(.primary) {
+  background: white;
+}
+.row select,
+dialog select {
+  max-width: 55%;
+}

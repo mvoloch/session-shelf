@@ -74,3 +74,15 @@
 !install.py
 !START-HERE.md
 !test_tour.py
+!setup_ui.py
+!setup_flow.py
+!setup_peer.py
+!onboarding.js
+!Setup.cs
+!pack_setup.py
+!test_setup_flow.py
+!test_setup_peer.py
+!test_setup_ui.py
+!build14.py
+!test_onboarding.py
+!PREVIEW14.md

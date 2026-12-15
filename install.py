@@ -12,13 +12,13 @@ FILES = """assessment.py batches.py cleanup.py connections.py desktop.py discove
 growth.py jobs.py maintenance.py native.py operations.js operations.py organization.py
 projects.py protection.py recovery.py repo_inspect.py review.py scheduler.py shelf.css
 shelf.html shelf.js shelf.py shell_app.py sources.py survey.py timeline.py tour.py
-vault.py volumes.py workspace.py requirements.txt START-HERE.md PILOT.md""".split()
+vault.py volumes.py workspace.py setup_ui.py setup_flow.py setup_peer.py onboarding.js PREVIEW14.md requirements.txt START-HERE.md PILOT.md""".split()
 SHORTCUTS = r"""
 $ErrorActionPreference='Stop'
 $menu=[Environment]::GetFolderPath('Programs')
 $shell=New-Object -ComObject WScript.Shell
 foreach($name in @('Tour','Workspace')){
-  $file=Join-Path $menu ("Session Shelf 13 - "+$name+".lnk")
+  $file=Join-Path $menu ("Session Shelf 14 Source - "+$name+".lnk")
   $entry=if($name -eq 'Tour'){'tour.py'}else{'desktop.py'}
   $argsLine='-E -s -B "' + (Join-Path $env:SHELF_INSTALL $entry) + '"'
   $shortcut=$shell.CreateShortcut($file)
@@ -68,16 +68,16 @@ def main():
     print('Prerequisites found. This preview uses an isolated Python environment.', flush=True)
     if args.check:
         return
-    root = Path(os.environ['LOCALAPPDATA']) / 'SessionShelf' / 'Preview13'
+    root = Path(os.environ['LOCALAPPDATA']) / 'SessionShelf' / 'Preview14Source'
     if not root.is_absolute() or root.resolve() != root or root == SOURCE:
         raise SystemExit('Choose a local, unredirected installation folder.')
     root.mkdir(parents=True, exist_ok=True)
-    marker = root / '.shelf13'
+    marker = root / '.shelf14source'
     if not marker.is_file():
         if any(root.iterdir()):
             raise SystemExit('Destination is not empty. No files were replaced.')
-        marker.write_text('private-preview-13')
-    if marker.read_text() != 'private-preview-13':
+        marker.write_text('private-preview-14-source')
+    if marker.read_text() != 'private-preview-14-source':
         raise SystemExit('Unrecognized installation.')
     for name in FILES + ['runtime']:
         dest = root / name
@@ -100,7 +100,7 @@ def main():
         subprocess.run([powershell, '-NoProfile', '-NonInteractive', '-Command', SHORTCUTS],
                        env=dict(os.environ, SHELF_INSTALL=str(root), SHELF_PYTHON=str(pythonw)),
                        check=True, cwd=root)
-    print('Session Shelf 13 is installed.', flush=True)
+    print('Session Shelf 14 Source is installed.', flush=True)
     if not args.no_launch:
         subprocess.Popen([pythonw, '-E', '-s', '-B', root / 'tour.py'], cwd=root)
 

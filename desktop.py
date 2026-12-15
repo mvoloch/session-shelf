@@ -11,4 +11,19 @@ def filtered(rows, text, latest):
 
 
 if __name__ == '__main__':
-    run()
+    import sys
+    if sys.argv[1:] == ['--tour']:
+        import tour
+        tour.run()
+    elif sys.argv[1:] == ['--tick']:
+        from jobs import Jobs
+        sys.exit(2 if Jobs().run() == 'partial' else 0)
+    elif sys.argv[1:] == ['--check']:
+        import tour, setup_flow, setup_peer, shell_app, webview
+        from webview.platforms import winforms
+        if 'setupView' not in shell_app.page() or not tour.Tour().call('load', {})['ok']:
+            sys.exit(1)
+        for file in ('sources','volumes','discovery','assessment','survey'):
+            compile(shell_app.Path(__file__).with_name(file+'.py').read_bytes(),file,'exec')
+    else:
+        run()

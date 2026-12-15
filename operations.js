@@ -7,7 +7,7 @@ function assessmentView() {
     heading(
       "Assessment",
       "Read file metadata first. Occupied space is not a savings estimate.",
-      btn("nav", "Discovery", "discovery") +
+      btn("nav", "Setup", "discovery") +
         btn("ops-run", "Assess sources", "", "primary"),
     ) +
     '<div class="filters">' +
@@ -18,7 +18,7 @@ function assessmentView() {
     "</div>" +
     (!ops.selected.length
       ? note(
-          "Choose computers, drives and sources in Discovery, then save the plan. You can also inspect one local folder now.",
+          "Choose computers, drives and sources in Setup, then save the plan. You can also inspect one local folder now.",
         )
       : "") +
     (ops.settings.paused
@@ -304,18 +304,7 @@ async function handleOps(a, v, approved) {
     toast("Shelf updated. Original conversations are unchanged.");
     return;
   }
-  if (a === "ops-schedule")
-    return popup(
-      "<h2>Daily assessment</h2>" +
-        note(
-          "Report only. Run the scheduler installer once from the source folder on Windows. It checks hourly while you are signed in. Existing backup and cleanup tasks stay separate.",
-        ) +
-        '<pre>python -B scheduler.py install --apply</pre><label>Start hour (0–23)<input type="number" class="field" min="0" max="23" id="hour" value="' +
-        Number(ops.settings.hour) +
-        '"></label>' +
-        btn("ops-settings", "Enable daily", "enable", "primary") +
-        btn("ops-settings", "Disable", "disable"),
-    );
+  if (a === "ops-schedule") return setupAction("setup-task", "", false);
   if (a === "ops-settings") {
     const s = ops.settings;
     await api(a, {
@@ -340,8 +329,18 @@ async function handleOps(a, v, approved) {
               ? "Browse recovery copies"
               : "Recover to a new folder") +
           "</h2>" +
+          (db.destinations?.length
+            ? '<label>Repository <select id="repository"><option value="">Choose a folder after Restic</option>' +
+              db.destinations
+                .map(
+                  (p) =>
+                    '<option value="' + esc(p) + '">' + esc(p) + "</option>",
+                )
+                .join("") +
+              "</select></label>"
+            : "") +
           note(
-            "Choose a trusted Restic program, then the encrypted repository folder. " +
+            "Choose a trusted Restic program and confirm the repository location. " +
               (save
                 ? "Finally select a closed project folder. Use a separate drive with enough space. Keep the password elsewhere. Review sensitive files first. Exclusions can leave a partial backup."
                 : a === "ops-list"
@@ -354,12 +353,13 @@ async function handleOps(a, v, approved) {
             : "") +
           btn("yes-" + a, "Choose Restic and repository", v, "primary"),
       );
+    const destination = $("repository")?.value;
     const password = $("secret").value;
     if (!password || (save && password !== $("again").value))
       return toast("Check the repository password.");
     modal.close();
     modal.innerHTML = "";
-    const result = await api(a, { password, snapshot: v });
+    const result = await api(a, { password, destination, snapshot: v });
     if (!result) return;
     if (a === "ops-list")
       return popup(

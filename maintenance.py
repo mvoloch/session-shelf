@@ -1,4 +1,5 @@
 """Explicit, short-lived previews for Session Shelf quarantine."""
+import hashlib
 import json
 import os
 import secrets
@@ -71,6 +72,14 @@ def _change_stamp(stream, info):
     return basic.change
 
 
+def _proof(stream, info):
+    # NTFS change times can repeat. Compare bytes while the same handle is locked.
+    stamp = _change_stamp(stream, info)
+    digest = hashlib.file_digest(stream, 'sha256').digest()
+    stream.seek(0)
+    return stamp, digest
+
+
 def _candidate(home, pick):
     name, relative, expected = pick
     path = cleanup.source(home, name, relative)
@@ -79,11 +88,11 @@ def _candidate(home, pick):
         if (not stat.S_ISREG(info.st_mode) or cleanup.linked(info)
                 or not info.st_ino or cleanup.fingerprint(info) != expected):
             raise ValueError('Candidate changed.')
-        return _change_stamp(stream, info)
+        return _proof(stream, info)
 
 
 def preview(home: Path, base: Path, group: str) -> dict:
-    """Return metadata for a single group without altering disk state."""
+    """Read and fingerprint eligible files without writing to the source."""
     rule = _scope(home, base, group)
     _, scanned = cleanup.scan(home, _protected(base), time.time())
     picks = []
@@ -125,7 +134,7 @@ def _consume(home, base, group, rule, token):
 
 def _validate_candidate(plan, expected_stamp, stream, info):
     if (time.monotonic() >= plan.deadline or plan.group in _protected(plan.base)
-            or _change_stamp(stream, info) != expected_stamp):
+            or _proof(stream, info) != expected_stamp or time.monotonic() >= plan.deadline):
         raise ValueError('Candidate no longer matches this preview.')
 
 

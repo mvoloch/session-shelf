@@ -1,0 +1,63 @@
+"""Optional Edge test of the real desktop HTML and bridge in a disposable profile."""
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import discovery
+import jobs
+import shell_app
+from test_discovery import report
+
+try:
+    from playwright.sync_api import sync_playwright
+except ImportError:
+    sync_playwright = None
+
+
+@unittest.skipUnless(sync_playwright and Path('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe').exists(),
+                     'Requires Windows Edge and Playwright')
+class OnboardingTest(unittest.TestCase):
+    def test_setup(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.enterContext(patch.object(Path, 'home', return_value=root))
+        self.enterContext(patch.object(discovery, 'STATE', root/'discovery'))
+        self.enterContext(patch.object(jobs, 'ROOT', root/'jobs'))
+        fixture = report()
+        self.enterContext(patch.object(discovery, 'device', return_value=fixture['device']))
+        discovery.save_report(fixture, discovery.STATE)
+        bridge = shell_app.Bridge(None)
+        pw = self.enterContext(sync_playwright())
+        browser = pw.chromium.launch(channel='msedge',headless=True)
+        self.addCleanup(browser.close)
+        for width in (1360,860):
+            page = browser.new_page(viewport={'width':width,'height':790})
+            page.set_default_timeout(5000)
+            errors = []
+            page.on('pageerror', lambda exc: errors.append(str(exc)))
+            page.expose_function('desktopCall', bridge.call)
+            page.set_content(shell_app.page())
+            page.evaluate("window.pywebview={api:{call:window.desktopCall}};window.dispatchEvent(new Event('pywebviewready'))")
+            page.wait_for_function("window.ready && !busy")
+            def click(action):
+                page.locator('[data-action="'+action+'"]').first.click()
+            if width==860:
+                page.locator('nav [data-v="discovery"]').click()
+            else:
+                page.locator('[data-bucket=device]').check()
+            for i in range(1,6):
+                page.locator('.setupSteps [data-v="'+str(i)+'"]').click()
+                if width==1360 and i in (1,2):
+                    page.locator('[data-bucket]').first.check()
+                if i==4:
+                    page.select_option('[data-pref=interval]', 'daily')
+                    page.select_option('[data-pref=hour]', '11')
+                    page.select_option('[data-pref=retentionDays]', '30')
+                self.assertTrue(page.evaluate("document.body.scrollWidth<=innerWidth && $('content').scrollWidth<=$('content').clientWidth"))
+            if width==1360:
+                click('setup-save')
+            page.get_by_text('Saved on this computer.', exact=False).first.wait_for()
+            self.assertFalse(errors)
+            self.assertEqual(discovery.load(discovery.STATE/'plan.json')['setup']['preferences']['hour'],11)
+            self.assertFalse(jobs.ROOT.exists())
+            page.close()

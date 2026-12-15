@@ -105,7 +105,7 @@ def remote(alias):
     result = subprocess.run(['ssh','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes',
                              '-o','ConnectTimeout=8','-o','ForwardAgent=no',alias,
                              'python3 -I -B -'],input='\n'.join(payload).encode(),
-                            capture_output=True,timeout=45,check=True)
+                            creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),capture_output=True,timeout=45,check=True)
     if len(result.stdout) > 2_000_000:
         raise ValueError('Oversized report')
     return validate(json.loads(result.stdout))
@@ -169,21 +169,28 @@ def inventory(root=STATE):
     return dict(local=here, reports=reports, plan=plan, errors=errors)
 
 
-def configure(choices, root=STATE):
+def configure(choices, root=STATE, *, setup=...):
     state = inventory(root)
     by_id = {r['device']['id']:r for r in state['reports']}
     plan = dict(schema=SCHEMA,mode='report-only',devices={})
+    if setup is ...:
+        setup = state['plan'].get('setup')
+    if setup is not None:
+        plan['setup'] = setup
     if not isinstance(choices,dict):
-        raise ValueError()
+        raise ValueError('Invalid selection')
     for ident, chosen in choices.items():
-        report = by_id[ident]
-        if chosen['captured'] != report['captured']:
+        report = by_id.get(ident)
+        if report is None or type(chosen) is not dict:
+            raise ValueError('Invalid device selection')
+        captured = chosen.get('captured')
+        if type(captured) is not int or captured != report['captured']:
             raise ValueError('Refresh before saving')
         selected = dict(captured=report['captured'])
         for bucket in BUCKETS:
             available = {x['id'] for x in report[bucket] if x['status']!='unavailable'}
-            ids = chosen[bucket]
-            if type(ids) is not list or not set(ids) <= available:
+            ids = chosen.get(bucket)
+            if type(ids) is not list or any(type(value) is not str for value in ids) or not set(ids) <= available:
                 raise ValueError('Invalid selection')
             selected[bucket] = sorted(set(ids))
         plan['devices'][ident] = selected

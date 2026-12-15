@@ -63,7 +63,7 @@ def remote(alias, ident, scope, include_volumes=False, max_files=200000):
     code.append(f'print(json.dumps(m.measure(*{ascii(args)}),ensure_ascii=True))')
     p=subprocess.run(['ssh','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes',
                       '-o','ForwardAgent=no','-o','ConnectTimeout=8',alias,'python3 -I -B -'],
-                     input='\n'.join(code).encode(),capture_output=True,check=True,timeout=300)
+                     input='\n'.join(code).encode(),creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0),capture_output=True,check=True,timeout=300)
     if len(p.stdout)>8_000_000:
         raise ValueError('Oversized remote report')
     return json.loads(p.stdout)

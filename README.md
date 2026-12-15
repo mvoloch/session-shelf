@@ -1,6 +1,6 @@
 # Session Shelf
 
-**First visit? [Start the guided tour](START-HERE.md).** Download the Preview 13 source ZIP, extract all files and open Install.cmd on Windows 11. The tour is isolated from real conversations.
+**First visit? [Start the guided tour](START-HERE.md).** Follow [Preview 14 setup](PREVIEW14.md) to install the standalone Windows 11 build. The tour is isolated from real conversations.
 
 [Prototype acceptance plan](PROTOTYPE.md) covers proposed workflows, safety checks and release criteria.
 

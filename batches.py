@@ -56,14 +56,14 @@ class Ledger:
                 self.undo=batch
                 break
 
-    def propose(self,rows,dirs):
+    def propose(self,rows,dirs,minimum_days=7):
         valid=[r for r in rows if self.keys[r['uid']] in self.visible and
                not any(r.get(k) for k in ('auto','mirror','hidden','shelved','archived','conflict'))
                and r.get('kind') not in ('turn','archive')]
         now=time.time()
         self.offers={r['uid']:r for r in organization.suggest(valid,dirs,now)}
         self.archive=set(organization.archive_candidates(
-            [r for r in valid if r.get('last_activity')],now))
+            [r for r in valid if r.get('last_activity')],now-min(365000, max(0,minimum_days-7))*86400))
         for item in valid:
             if item['uid'] in self.offers:item['suggestion']=self.offers[item['uid']]['project']
             if item['uid'] in self.archive:item['canShelve']=True

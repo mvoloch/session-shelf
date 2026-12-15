@@ -69,6 +69,18 @@ class MaintenanceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             maintenance.apply(self.home, self.base, self.group, preview['token'])
 
+    def test_identical_change_stamp_cannot_hide_changed_content(self):
+        candidate = self.put(1)
+        old_ns = candidate.stat().st_mtime_ns
+        with patch.object(maintenance, '_change_stamp', return_value=1):
+            preview = maintenance.preview(self.home, self.base, self.group)
+            candidate.write_bytes(b'change')
+            os.utime(candidate, ns=(old_ns, old_ns))
+            result = maintenance.apply(self.home, self.base, self.group, preview['token'])
+        self.assertEqual(result['stats']['count'], 0)
+        self.assertEqual(result['stats']['changed'], 1)
+        self.assertEqual(candidate.read_bytes(), b'change')
+
     def test_handle_guard_rejects_rewrite_after_rescan(self):
         candidate = self.put(1)
         preview = maintenance.preview(self.home, self.base, self.group)

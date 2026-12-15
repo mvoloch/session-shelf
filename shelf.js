@@ -11,7 +11,7 @@ const esc = (x) =>
 const fold = (x) => x.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 const names = {
   home: "Overview",
-  discovery: "Discovery",
+  discovery: "Setup",
   sessions: "Sessions",
   timeline: "Timeline",
   projects: "Projects",
@@ -771,7 +771,7 @@ function draw() {
   $("foot").innerHTML =
     '<b><i class="dot pulse"></i>' +
     (db.demo ? "Sample data" : "Local workspace") +
-    "</b><small>Session Shelf · Preview 13</small>";
+    "</b><small>Session Shelf · Preview 14</small>";
   $("crumb").innerHTML =
     "<span>" +
     (Object.keys(names).indexOf(page) < 5 ? "Workspace" : "Maintenance") +
@@ -795,7 +795,7 @@ function draw() {
       home,
       assessment: assessmentView,
       activity: activityView,
-      discovery: discoveryView,
+      discovery: setupView,
       sessions,
       timeline: sessions,
       storage,
@@ -897,7 +897,7 @@ async function act(a, v) {
     return popup(
       "<h2>Ready for your own workspace?</h2>" +
         note(
-          "Close this tour. Open Session Shelf 13 - Workspace from Start. Disk tools there act on real files even while examples are visible.",
+          "Close this tour. Open Session Shelf 14 from Start. Disk tools there act on real files even while examples are visible.",
         ) +
         line(
           "Discover",
@@ -916,6 +916,7 @@ async function act(a, v) {
           "Which task was confusing? What did you expect instead? Leave out private paths, messages and passwords.",
         ),
     );
+  if (a.startsWith("setup-")) return setupAction(a, v, approved);
   if (a.startsWith("ops-")) return handleOps(a, v, approved);
   if (
     (a === "nav" && ["assessment", "activity"].includes(v)) ||
@@ -937,17 +938,7 @@ async function act(a, v) {
     draw();
     return;
   }
-  if (a === "helpPeer")
-    return popup(
-      "<h2>Add a computer</h2><p>From the source folder on this computer, run the command below with a trusted Linux SSH alias. The host key must already be verified.</p><pre>python -B jobs.py pair --peer ALIAS</pre><p>Only storage and source metadata return here. No service is installed. Close this dialog and choose Reload reports.</p>",
-    );
-  if (a === "saveScope") {
-    devices = await api("scope", { choices: selection });
-    stage = 3;
-    draw();
-    toast("Discovery plan saved locally.");
-    return;
-  }
+  if (a === "helpPeer") return setupAction("setup-add", "", false);
   if (a === "connect" && !approved)
     return confirmAction(
       "Read this profile?",
@@ -970,7 +961,9 @@ async function act(a, v) {
     return;
   }
   if (a === "refresh") {
+    const first = !db;
     set(await api("load"));
+    if (first && db.needsSetup) return showDiscovery("devices");
     related = null;
     report = null;
     care = null;
@@ -1135,7 +1128,7 @@ async function act(a, v) {
         esc(cleanName(v)) +
           " � " +
           size(plan.bytes) +
-          " � sample paths below. Changed files will be skipped.<br>" +
+          " � sample paths below. Local content hashes are checked again before moving files. Changed files will be skipped.<br>" +
           plan.paths.map(esc).join("<br>"),
         a,
         v,
@@ -1289,24 +1282,6 @@ window.addEventListener("pywebviewready", () => act("refresh").catch(fail));
 let devices,
   selection,
   stage = 0;
-const stages = ["Computers", "Storage", "Tools & profiles", "Review"];
-async function showDiscovery(action) {
-  devices = await api(action);
-  selection = {};
-  for (const r of devices.reports) {
-    let id = r.device.id,
-      prev = devices.plan.devices[id];
-    if (!prev) continue;
-    selection[id] = { captured: r.captured };
-    for (const k of ["volumes", "sources"])
-      selection[id][k] = r[k]
-        .filter((i) => i.status !== "unavailable" && prev[k].includes(i.id))
-        .map((i) => i.id);
-  }
-  reset("discovery");
-  stage = 0;
-  draw();
-}
 function scopeItem(r, k, x, main, detail) {
   const id = r.device.id,
     checked =
@@ -1335,169 +1310,3 @@ document.addEventListener("change", (e) => {
   }
   draw();
 });
-function discoveryView() {
-  const { reports, local, plan, errors } = devices;
-  const chosen = reports.filter((r) => selection[r.device.id]),
-    saved =
-      Object.keys(selection).length === Object.keys(plan.devices).length &&
-      Object.entries(selection).every(([id, current]) => {
-        const prev = plan.devices[id];
-        return (
-          prev &&
-          prev.captured === current.captured &&
-          ["volumes", "sources"].every(
-            (k) =>
-              current[k].length === prev[k].length &&
-              current[k].every((v) => prev[k].includes(v)),
-          )
-        );
-      });
-  const next = () =>
-    stage < 3
-      ? btn(
-          "stage",
-          "Next · " + stages[stage + 1] + " " + icon("arrow", 15),
-          stage + 1,
-          "primary",
-        )
-      : saved
-        ? '<span class="tag live">Saved on this computer</span>' +
-          btn("nav", "Assessment", "assessment")
-        : btn("saveScope", "Save plan", "", "primary");
-  const controls = () =>
-    `<div class="between discoveryActions"><div class="flex">${stage ? btn("stage", "Back", stage - 1) : btn("helpPeer", "Add a computer") + btn("devices", "Reload reports")}</div>${chosen.length ? next() : ""}</div>`;
-  let html = heading(
-    "Discovery",
-    "Choose what to inspect. Discovery reads metadata only.",
-    btn("discover", icon("refresh") + " Scan this computer", "", "primary"),
-  );
-  html +=
-    '<div class="filters">' +
-    stages
-      .map((s, i) =>
-        i && !chosen.length
-          ? '<span class="tag">' + (i + 1) + " · " + s + "</span>"
-          : btn(
-              "stage",
-              i + 1 + " · " + s,
-              i,
-              i === stage ? "primary" : "secondary",
-            ),
-      )
-      .join("") +
-    "</div>";
-  for (const error of errors)
-    html += '<p class="notice">' + esc(error) + "</p>";
-  if (!stage) {
-    html += panel(
-      "Choose computers",
-      reports
-        .map((r) => {
-          let here = r.device.id === local;
-          return scopeItem(
-            r,
-            "device",
-            {
-              id: r.device.id,
-              status: here ? "This computer" : "Remote snapshot",
-            },
-            esc(r.device.name) + " · " + esc(r.device.system),
-            date(r.captured) +
-              " · " +
-              r.volumes.length +
-              " volumes · " +
-              r.sources.length +
-              " source paths · " +
-              r.issues.length +
-              (r.issues.length === 1 ? " issue" : " issues"),
-          );
-        })
-        .join("") ||
-        empty(
-          "Start with this computer",
-          "Scan mounted volumes and known application paths. Only metadata is saved locally.",
-        ),
-    );
-    html +=
-      "<p>Remote reports show the last scan, not a live connection. Scanning or reloading resets unsaved choices.</p>";
-    for (const r of reports)
-      if (r.issues.length)
-        html += `<details><summary>${esc(r.device.name)} · ${r.issues.length} coverage warning${r.issues.length === 1 ? "" : "s"}</summary>${r.issues.map((x) => "<p>" + esc(x) + "</p>").join("")}</details>`;
-  } else if (stage === 3) {
-    html +=
-      '<p class="notice">Report only. Saving replaces the previous scope. This does not change existing jobs, authorize cleanup or enable backups.</p>';
-  } else
-    html +=
-      '<p class="explain">' +
-      (stage === 1
-        ? "Capacity is measured on fixed volumes only. Listed drives have not been scanned for files."
-        : "Paths are clues, not verified sign-ins. Select any combination. Inventory-only tools do not support transcript imports.") +
-      "</p>";
-  html += controls();
-  if (stage)
-    for (const r of chosen) {
-      const d = r.device,
-        set = selection[d.id];
-      let body = "";
-      if (stage === 1)
-        body = r.volumes
-          .map((x) =>
-            scopeItem(
-              r,
-              "volumes",
-              x,
-              esc(x.mount),
-              esc(x.kind) +
-                (x.total != null && x.status === "measured"
-                  ? " · " + size(x.free) + " free of " + size(x.total)
-                  : " · capacity not measured") +
-                (x.aliases.length
-                  ? " · Also mounted at " + esc(x.aliases.join(", "))
-                  : ""),
-            ),
-          )
-          .join("");
-      if (stage === 2)
-        body = r.sources
-          .map((x) =>
-            scopeItem(
-              r,
-              "sources",
-              x,
-              esc(x.tool) + " · " + esc(x.profile),
-              esc(x.path) +
-                " · " +
-                (x.capability === "inventory"
-                  ? "Inventory only"
-                  : "Transcript folder"),
-            ),
-          )
-          .join("");
-      if (stage === 3)
-        for (const k of ["volumes", "sources"])
-          for (const x of r[k])
-            if (set[k].includes(x.id)) {
-              const connect =
-                saved &&
-                d.id === local &&
-                !db.private &&
-                x.capability === "transcripts";
-              body += `<div class="row"><span class="badgeIcon">${icon(k === "volumes" ? "storage" : "sessions")}</span><span class="body">${esc(x.mount || x.tool + " · " + x.profile)}<small>${esc(x.path || x.kind)}</small></span>${connect ? btn("connect", "Read sessions", x.id) : ""}</div>`;
-            }
-      html +=
-        "<section>" +
-        panel(
-          esc(d.name),
-          body || empty("Nothing selected or available here"),
-          "<small>" +
-            set.volumes.length +
-            " volumes · " +
-            set.sources.length +
-            (set.sources.length === 1
-              ? " source selected</small>"
-              : " sources selected</small>"),
-        ) +
-        "</section>";
-    }
-  return html + (stage && chosen.length ? controls() : "");
-}

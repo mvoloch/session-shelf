@@ -5,6 +5,7 @@ import shutil
 import tempfile
 import discovery
 import maintenance
+import setup_ui
 import recovery
 import repo_inspect
 import survey
@@ -71,7 +72,13 @@ def dispatch(w, action, a):
             return result
     if action in ('save', 'list', 'restore'):
         exe = w.choose(filters=('Restic executable (*.exe)',))
-        repo = w.choose(True) if exe else []
+        target = a.get('destination')
+        if target:
+            if target not in setup_ui.preferences().get('backupDestinations',[]):
+                raise ValueError()
+            repo = [setup_ui.setup_flow._directory(target)] if exe else []
+        else:
+            repo = w.choose(True) if exe else []
         if not repo:
             return
         engine = recovery.open_repository(exe[0], repo[0], a['password'])

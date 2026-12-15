@@ -152,12 +152,15 @@ def manage(command, *, apply=False):
         raise ValueError('Invalid scheduler operation.')
     jobs = Path(__file__).resolve().with_name('jobs.py')
     pythonw = Path(sys.executable).with_name('pythonw.exe').resolve()
+    frozen = getattr(sys,'frozen',False)
+    if frozen:
+        pythonw = jobs = Path(sys.executable).resolve()
     if command == 'install':
         if not (jobs.is_file() and pythonw.is_file()):
             raise ValueError('pythonw.exe and jobs.py must both be available.')
         if '%' in str(jobs) or '%' in str(pythonw):
             raise ValueError('Task Scheduler expands percent signs in action paths.')
-    arguments = subprocess.list2cmdline(['-B', str(jobs), 'tick'])
+    arguments = '--tick' if frozen else subprocess.list2cmdline(['-B', str(jobs), 'tick'])
     installation = hashlib.sha256(os.path.normcase(str(jobs)).encode()).hexdigest()[:20]
     request = dict(command=command, apply=apply, installation=installation,
                    pythonw=str(pythonw), arguments=arguments, directory=str(jobs.parent))

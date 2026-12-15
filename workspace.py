@@ -1,5 +1,6 @@
 """Local desktop service. No arbitrary paths or shell commands from the renderer."""
 import json
+import setup_ui
 import batches
 import operations
 import os
@@ -155,7 +156,8 @@ class Workspace:
             self.ledger=batches.Ledger(self.base,self.demo)
         profiles=['local']*len(rows) if self.private or self.demo else getattr(self,'input_paths',['import']*len(rows))
         self.ledger.overlay(rows,profiles)
-        batch=self.ledger.propose(rows,dirs)
+        settings={} if self.tour else setup_ui.preferences()
+        batch=self.ledger.propose(rows,dirs,settings.get('retentionDays',7))
         self.rows=rows
         self.dirs=dirs
         self.topics=timeline.Timeline(rows)
@@ -164,7 +166,7 @@ class Workspace:
             t=self.topics.times[i]
             result.append(dict(r,uid=i,time=t or 0,last=str(r.get('last') or '')[:360]))
         expiry=not self.tour and cleanup.read_json(self.care/'retention.json',{}).get('expire_after_days')==7
-        response=dict(tour=self.tour,batch=batch,expiry=expiry,rules=list(cleanup.RULES),rows=result,version=self.version,folders=dirs,private=bool(self.private),
+        response=dict(destinations=settings.get('backupDestinations',[]),needsSetup=not self.tour and not self.private and not (discovery.STATE/'plan.json').exists(),tour=self.tour,batch=batch,expiry=expiry,rules=list(cleanup.RULES),rows=result,version=self.version,folders=dirs,private=bool(self.private),
                       demo=self.demo,notice=self.private.notice if self.private else self.notice,
                       disk=None if self.tour else disk_info(self.growth),topics=self.topics.suggestions())
         if self.private:response['archives']=self.private.archives()
@@ -182,6 +184,7 @@ class Workspace:
             if self.private:self.private.reload()
             return self._state()
         if a.get('version')!=self.version:raise RuntimeError('stale')
+        if action.startswith('setup-'):return setup_ui.dispatch(self,action[6:],a)
         if action.startswith('ops-'):return operations.dispatch(self,action[4:],a)
         i=a.get('uid')
         if i is not None and (type(i)!=int or not 0<=i<len(self.rows)):raise ValueError()
