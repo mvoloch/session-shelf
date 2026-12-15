@@ -8,7 +8,8 @@ function originalQuestion(saved) {
     return line(
       "Original sidebars",
       "Off · No recurring changes",
-      btn("original-options", "Review options"),
+      btn("original-options", "Review options") +
+        btn("original-pilot", "Test safely"),
     );
   return panel(
     "Original sidebars",
@@ -18,6 +19,7 @@ function originalQuestion(saved) {
     ) +
       '<div class="filters">' +
       btn("original-skip", "Not now") +
+      btn("original-pilot", "Test safely") +
       (saved
         ? btn("original-options", "Choose apps", "", "primary")
         : "<small>Save your plan first. This does not enable changes.</small>") +
@@ -45,6 +47,7 @@ function originalItem(r, i, editable) {
   );
 }
 async function originalAction(a, v) {
+  if (pilotActions.has(a)) return pilotReview(a);
   if (a === "original-skip") {
     declinedOriginal = true;
     draw();
@@ -192,6 +195,7 @@ async function originalAction(a, v) {
         ) +
         '<div class="flex">' +
         btn("close", "Done") +
+        btn("original-pilot", "Record test result") +
         btn("original-options", "Review options") +
         "</div>",
     );

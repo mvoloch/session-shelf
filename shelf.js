@@ -793,7 +793,7 @@ function draw() {
   $("foot").innerHTML =
     '<b><i class="dot pulse"></i>' +
     (db.demo ? "Sample data" : "Local workspace") +
-    "</b><small>Session Shelf · Preview 18</small>";
+    "</b><small>Session Shelf · Preview 19</small>";
   $("crumb").innerHTML =
     "<span>" +
     (Object.keys(names).indexOf(page) < 6 ? "Workspace" : "Maintenance") +
@@ -942,7 +942,7 @@ async function act(a, v) {
     return popup(
       "<h2>Ready for your own workspace?</h2>" +
         note(
-          "Close this tour. Open Session Shelf 18 from Start. Disk tools there act on real files even while examples are visible.",
+          "Close this tour. Open Session Shelf 19 from Start. Disk tools there act on real files even while examples are visible.",
         ) +
         line(
           "Discover",

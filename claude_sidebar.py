@@ -1,5 +1,6 @@
 """Reversible local mutation of Claude Desktop Code cards."""
 from collections import Counter
+from contextlib import contextmanager
 from datetime import datetime
 import ctypes
 import hashlib
@@ -11,6 +12,7 @@ import re
 import stat
 import tempfile
 import time
+import uuid
 
 import connections
 import discovery
@@ -297,13 +299,17 @@ def _current(folder, row, days, blocked, archive):
 
 
 def change(root: Path, row: dict, archive: bool, days: int, blocked: set[str], backup: Path) -> None:
+    _change(root, row, archive, days, blocked, backup, _app_closed)
+
+
+def _change(root, row, archive, days, blocked, backup, can_change):
     folder = _folder(root, days)
     if (type(archive) is not bool or not backup.is_absolute()
             or '..' in backup.parts or backup.drive.startswith(chr(92))):
         raise ValueError('Invalid Claude card change or backup location')
     if backup.is_relative_to(root):
         raise ValueError('Claude card backup must be outside the Claude profile')
-    if not _app_closed():
+    if not can_change():
         raise PermissionError('Close Claude before changing its local Code cards')
     path, raw, signature, replacement = _current(folder, row, days, blocked, archive)
     discovery.safe(backup)
@@ -327,7 +333,7 @@ def change(root: Path, row: dict, archive: bool, days: int, blocked: set[str], b
             raise ValueError('Claude card changed during the operation')
         if _read(backup) != (backup_bytes, backup_signature) or _read(staged)[0] != replacement:
             raise ValueError('Claude card backup or staged write changed')
-        if not _app_closed():
+        if not can_change():
             raise PermissionError('Claude reopened before the Code card could be changed')
         if _read(path) != (raw, signature):
             raise ValueError('Claude card changed before replacement')
@@ -336,3 +342,63 @@ def change(root: Path, row: dict, archive: bool, days: int, blocked: set[str], b
         _move(staged, path, replace=True)
     finally:
         staged.unlink(missing_ok=True)
+
+
+@contextmanager
+def _practice_sandbox(days):
+    """Bind mutation to fixture files created in a fresh temporary directory."""
+    with tempfile.TemporaryDirectory(prefix='shelf-practice-') as directory:
+        sandbox = discovery.safe(Path(directory).absolute())
+        profile = sandbox / 'profile'
+        folder = profile / 'claude-code-sessions'
+        folder.mkdir(parents=True)
+        backup = sandbox / 'backup.json'
+        now = int(time.time())
+        old = now - (days + 3) * 86400
+        fixtures = (
+            ('Archive practice', old, 'idle', False, False),
+            ('Pinned practice card', old, 'idle', True, False),
+            ('Active practice card', old, 'running', False, False),
+            ('Recent practice card', now, 'idle', False, False),
+            ('Linked practice card', old, 'idle', False, True),
+        )
+        originals = {}
+        blocked = set()
+        for title, activity, status, pinned, linked in fixtures:
+            card = folder / f'local_{uuid.uuid4()}.json'
+            ident = str(uuid.uuid4())
+            raw = (json.dumps(dict(
+                sessionId=card.stem, cliSessionId=ident, title=title,
+                lastActivityAt=activity * 1000, status=status, isPinned=pinned,
+                isArchived=False,
+            ), indent=2) + '\r\n').encode('utf-8')
+            with card.open('xb') as stream:
+                stream.write(raw)
+            os.utime(card, (activity, activity))
+            originals[card] = raw
+            if linked:
+                blocked.add(ident)
+
+        eligible = next(iter(originals))
+        eligible_id = _card(originals[eligible])['cliSessionId']
+        archived = _archive_bytes(originals[eligible], _card(originals[eligible]))
+        directories = (sandbox, profile, folder)
+        directory_ids = tuple(
+            (info.st_dev, info.st_ino) for info in (path.lstat() for path in directories)
+        )
+
+        def practice_change(row, archive):
+            if row['id'] != eligible_id or row['proof']['path'] != eligible.name:
+                raise ValueError('Invalid practice card')
+
+            def fixture_intact():
+                current_ids = tuple((info.st_dev, info.st_ino) for info in
+                                    (discovery.safe(path).lstat() for path in directories))
+                return (current_ids == directory_ids and all(
+                    _read(card)[0] == (archived if card == eligible and not archive else raw)
+                    for card, raw in originals.items()
+                ))
+
+            _change(profile, row, archive, days, blocked, backup, fixture_intact)
+
+        yield profile, backup, blocked.copy(), originals.copy(), practice_change

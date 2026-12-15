@@ -257,6 +257,12 @@ class Workspace:
         i=a.get('uid')
         if i is not None and (type(i)!=int or not 0<=i<len(self.rows)):raise ValueError()
         if not self.private and not self.tour:
+            if action in ('original-practice','original-codex-test'):
+                import lab19
+                self.review_originals.ticket=None
+                if action=='original-codex-test':
+                    return lab19.practice_codex()
+                return lab19.practice()
             if action=='original-options':
                 return self.review_originals.options()
             if action=='original-preview':

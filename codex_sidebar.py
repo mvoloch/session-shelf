@@ -67,6 +67,22 @@ def _stat(path):
     return [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns]
 
 
+def _same_cwd(left, right):
+    # Codex can add the Windows extended-length prefix only in its database.
+    if not isinstance(left,str) or not isinstance(right,str) or not left:
+        return False
+    if left == right:
+        return True
+    short, long = sorted((left,right),key=len)
+    if not re.fullmatch(r'[A-Za-z]:\\[^<>:"/|?*\x00-\x1f]+',short):
+        return False
+    parts=short[3:].split("\\")
+    return (long == "\\\\?\\"+short and
+            all(part and not part.endswith((" ", ".")) and
+                not re.fullmatch(r'(?i:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?',part)
+                for part in parts))
+
+
 def _proof(root, record, archived, cutoff):
     ident = record["id"]
     if not re.fullmatch(cli_resume._ID, ident):
@@ -106,7 +122,7 @@ def _proof(root, record, archived, cutoff):
             metadata_count += 1
             payload = item.get("payload")
             if (metadata_count != 1 or not isinstance(payload, dict) or payload.get("id") != ident or
-                    payload.get("source") != record["source"] or payload.get("cwd") != record["cwd"] or
+                    payload.get("source") != record["source"] or not _same_cwd(payload.get("cwd"),record["cwd"]) or
                     any(payload.get(key) for key in ("parent_thread_id", "parentThreadId", "forked_from_id"))):
                 raise ValueError("A origem do histórico diverge do catálogo.")
     if metadata_count != 1 or before != _stat(path):
@@ -160,7 +176,7 @@ def _command(exe, profile, command, arg, timeout):
     env = cli_resume._environment("Codex", profile)
     env["CODEX_SQLITE_HOME"] = str(profile)
     return subprocess.run(
-        [str(exe), command, arg], executable=str(exe), cwd=exe.parent, env=env,
+        [str(exe), "--no-daemon", command, arg], executable=str(exe), cwd=exe.parent, env=env,
         capture_output=True, text=True, encoding="utf-8", errors="replace",
         shell=False, check=False, timeout=timeout, creationflags=subprocess.CREATE_NO_WINDOW,
     )

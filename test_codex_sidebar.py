@@ -16,6 +16,13 @@ IDENT = "12345678-1234-5678-1234-567812345678"
 
 @unittest.skipUnless(os.name == "nt", "Windows native adapter")
 class TestCodexSidebar(unittest.TestCase):
+    def test_extended_prefix_only(self):
+        prefix="\\\\?\\"
+        self.assertTrue(adapter._same_cwd(r"C:\demo",prefix+r"C:\demo"))
+        self.assertFalse(adapter._same_cwd(r"C:\demo",prefix+r"C:\other"))
+        for name in [r"C:\demo.",r"C:\foo\..\demo",r"\\server\share",r"C:\AUX",r"C:\a/b"]:
+            self.assertFalse(adapter._same_cwd(name,prefix+name))
+
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -63,7 +70,8 @@ class TestCodexSidebar(unittest.TestCase):
 
     def command(self, args, **kwargs):
         from subprocess import CompletedProcess
-        _, verb, arg = args
+        _, flag, verb, arg = args
+        self.assertEqual(flag,"--no-daemon")
         if arg == "--help":
             return CompletedProcess(args, 0, f"Usage: codex {verb} [OPTIONS] <SESSION> (UUID)")
         self.assertEqual(arg, IDENT)
