@@ -2,12 +2,12 @@
 
 Local, independent implementation inspired by [Walle](https://github.com/sidharthrajaram/walle/tree/abdfee2314d10356346c392ce4591825e8a2e9a0). No Swift code or assets are bundled. This implements selected ideas from its inventory, eligibility checks, review, protection and recovery workflow. Windows 11 and Python 3.14 tested.
 
-Run a standalone copy of cleanup.py from a private directory outside your repository. State lives in disk-care beside the file. Archives contain real filenames and potentially sensitive logs, compressed without encryption. Never commit, sync or share this folder. Never point the application at an untrusted state directory.
+The desktop app uses ~/.session-shelf/disk-care. The standalone command below has its own history, protection settings and quarantine. Run a standalone copy of cleanup.py from a private directory outside your repository. State lives in disk-care beside the file. Archives contain real filenames and potentially sensitive logs, compressed without encryption. Never commit, sync or share this folder. Never point the application at an untrusted state directory.
 
     python -I -B cleanup.py scan
     python -I -B cleanup.py gui
 
-Scan records a local snapshot. The Portuguese interface compares sizes with an earlier snapshot and lets you protect or release a rule, clean one group or restore a group without overwriting new files. Its figures are logical bytes. Shared physical storage, filesystem blocks, independent disk activity and metadata affect free space. Missing roots are not observed. This is a targeted inventory of standard locations, not whole disk coverage.
+Scan records a local snapshot. The standalone interface compares sizes with an earlier snapshot and lets you protect or release a rule, clean one group or restore a group without overwriting new files. Its figures are logical bytes. Shared physical storage, filesystem blocks, independent disk activity and metadata affect free space. Missing roots are not observed. This is a targeted inventory of standard locations, not whole disk coverage.
 
 ## Operations
 

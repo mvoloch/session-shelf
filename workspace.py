@@ -1,0 +1,244 @@
+"""Local desktop service. No arbitrary paths or shell commands from the renderer."""
+import json
+import os
+import shutil
+import threading
+import time
+import uuid
+from datetime import datetime, timedelta
+from pathlib import Path
+import cleanup
+import growth
+import native
+import projects
+import timeline
+import review
+from vault import Vault
+
+HERE=Path(__file__).resolve().parent
+CATEGORIES=('Work','Personal','Infrastructure','Lab','Archive')
+
+
+def catalog(path):
+    rows=[]
+    with path.open(encoding='utf-8-sig') as stream:
+        for line in stream:
+            if not line.strip():continue
+            x=json.loads(line)
+            if not isinstance(x,dict) or not all(isinstance(x.get(k),str) for k in ('date','source','id','title','project')):
+                raise ValueError('Invalid catalog')
+            r={k:x[k] for k in ('date','source','id','title','project')}
+            for k in ('parent','last'):
+                if isinstance(x.get(k),str):r[k]=x[k]
+            r['archived']=x.get('archived') is True
+            rows.append(r)
+    if not rows:raise ValueError('Empty catalog')
+    return rows
+
+
+def examples():
+    rows=[]
+    for i,(project,source,title,last,days) in enumerate([
+        ('Atlas','Claude','Plan the release checklist','Check the rollout plan and owner for each item.',0),
+        ('Studio','Codex','Improve the search results layout','Test the compact layout with a keyboard.',0),
+        ('Atlas','T3','Review the release checklist','Which items are still open for release?',1),
+        ('Field notes','Gemini','Compare interview themes','Group the findings by audience.',1),
+        ('Studio','Claude','Audit keyboard navigation','Check focus order in the new search results.',2),
+        ('Garden','Codex','Plan drip irrigation','Estimate the cost of a timer.',3),
+        ('Field notes','T3','Prepare the interview guide','Keep the questions open-ended.',4),
+        ('Atlas','Claude','Prepare the release notes','Summarize the release checklist.',5),
+        ('Garden','Gemini','Spring planting calendar','Choose the planting dates.',6),
+        ('Studio','Codex','Search results layout research','List recurring navigation patterns.',9)]):
+        rows.append(dict(project=project,source=source,title=title,last=last,id=f'example-{i}',
+                         date=(datetime.now().astimezone()-timedelta(days=days,minutes=12+i*17)).isoformat()))
+    rows[0]['parent']='example-7'
+    return rows
+
+
+def disk_info(folder):
+    usage=shutil.disk_usage(Path.home())
+    info=dict(free=usage.free,total=usage.total,changes=[],errors=0,measures=0)
+    snapshots=[]
+    for p in sorted(folder.glob('sample-??.json.gz'),key=lambda p:p.stat().st_mtime,reverse=True):
+        try:s=growth.load(p)
+        except (ValueError,OSError,KeyError,EOFError):
+            info['errors']+=1
+            continue
+        if snapshots and snapshots[0]['scope']!=s['scope']:continue
+        snapshots.append(s)
+        if len(snapshots)==2:break
+    info['measures']=len(snapshots)
+    if snapshots:
+        info['end']=snapshots[0]['end']
+        info['errors']+=sum(s['stats'].get(k,0) for s in snapshots for k in ('errors','unavailable'))
+    if len(snapshots)==2:
+        new,old=snapshots
+        info.update(start=old['end'],delta=new['last']-old['last'])
+        for key in ('groups','files'):
+            info[key]=[list(x[:4]) for x in growth.compare(old,new,key)]
+    return info
+
+
+class Workspace:
+    def __init__(self,private=None):
+        self.private=private
+        self.base=private.base if private else Path.home()/'.session-shelf'
+        self.care=self.base/'disk-care'
+        self.growth=self.care/'growth' if private else self.base/'growth'
+        self.root=None
+        self.records=examples() if not private else []
+        self.demo=not private
+        self.version=''
+        self.lock=threading.Lock()
+        self.vault=None
+        self.sources={}
+        self.notice=''
+        self.review=None
+
+    def choose(self,folder=False,multiple=False,filters=()):
+        import webview
+        result=webview.windows[0].create_file_dialog(
+            webview.FileDialog.FOLDER if folder else webview.FileDialog.OPEN,
+            allow_multiple=multiple,file_types=filters)
+        if not result:return []
+        paths=[Path(p) for p in result]
+        for p in paths:cleanup.check(p)
+        return paths
+
+    def _state(self):
+        if self.private:
+            rows=self.private.records()
+            dirs=self.private.projects()
+        else:
+            rows=[dict(r) for r in self.records]
+            dirs=projects.inspect(self.root,[])['projects'] if self.root else []
+        self.version=uuid.uuid4().hex
+        self.rows=rows
+        self.dirs=dirs
+        self.topics=timeline.Timeline(rows)
+        result=[]
+        for i,r in enumerate(rows):
+            t=self.topics.times[i]
+            result.append(dict(r,uid=i,time=t or 0,last=str(r.get('last') or '')[:360]))
+        expiry=cleanup.read_json(self.care/'retention.json',{}).get('expire_after_days')==7
+        response=dict(expiry=expiry,rules=list(cleanup.RULES),rows=result,version=self.version,folders=dirs,private=bool(self.private),
+                      demo=self.demo,notice=self.private.notice if self.private else self.notice,
+                      disk=disk_info(self.growth),topics=self.topics.suggestions())
+        if self.private:response['archives']=self.private.archives()
+        return response
+
+    def _dispatch(self,action,a):
+        if action=='load':
+            if self.private:self.private.reload()
+            return self._state()
+        if a.get('version')!=self.version:raise RuntimeError('stale')
+        i=a.get('uid')
+        if i is not None and (type(i)!=int or not 0<=i<len(self.rows)):raise ValueError()
+        if action=='related':
+            return [[j,why.replace('Selecionada','Selected').replace('Vínculo registrado','Linked session').replace('Sugestão','Similar')]
+                    for j,why in self.topics.find(seed=i,archived=True)]
+        if action=='read':
+            if self.private:return self.private.read(i)
+            if i not in self.sources:return self.rows[i].get('last','')
+            path=self.sources[i]
+            cleanup.check(path)
+            if native.preview(path)['id']!=self.rows[i]['id']:raise ValueError()
+            return path.open(encoding='utf-8-sig').read(120000)
+        if action=='edit':
+            key=a['field']
+            if key not in ('star','hidden','project','title'):raise ValueError()
+            val=a['value']
+            if key in ('star','hidden'):
+                if type(val)!=bool:raise ValueError()
+            elif not isinstance(val,str) or not val.strip() or len(val)>180:raise ValueError()
+            if self.private:self.private.edit(i,key,val)
+            else:self.records[i][key]=val
+            return self._state()
+        if action=='folder':
+            d=self.dirs[a['index']]
+            path=Path(d['path'])
+            if not path.is_dir():raise ValueError()
+            os.startfile(str(path))
+            return True
+        if action=='project':
+            if not self.private and not self.root:raise ValueError()
+            category=CATEGORIES.index(a['category'])
+            if category>=4:raise ValueError()
+            if self.private:self.private.create(category,a['name'])
+            else:projects.create(self.root,[],CATEGORIES[category],a['name'])
+            return self._state()
+        if action=='storage':return disk_info(self.growth)
+        if action=='care':
+            data=cleanup.read_json(self.care/'history.json',[])
+            return data[-1] if data else {}
+        if action=='cleanup':
+            op=a['op']
+            if op not in ('scan','restore','protect','clean'):raise ValueError()
+            name=a.get('group')
+            if op!='scan' and name not in cleanup.RULES:raise ValueError()
+            if op=='clean' and cleanup.RULES[name][1].endswith('_once'):raise ValueError()
+            self.care.mkdir(parents=True,exist_ok=True)
+            with cleanup.lock(self.care):
+                return cleanup.run(Path.home(),self.care,op,name)
+        if action=='review':
+            if self.private:
+                self.review=json.loads((self.care/'orfaos.json').read_bytes())
+            else:
+                chosen=self.choose(True,False) if not a.get('report') else self.choose(filters=('Reports (*.json)',))
+                if not chosen:return None
+                self.review=json.loads(chosen[0].read_bytes()) if a.get('report') else review.scan(chosen[0])
+            return self.review
+        if self.private:return self.private.action(action,a)
+        if action=='import':
+            paths=self.choose(multiple=a['native'],filters=('Session files (*.jsonl)',))
+            if not paths:return None
+            rows=[];mapping={};skipped=0
+            if a['native']:
+                for p in paths:
+                    try:r=native.preview(p)
+                    except (OSError,ValueError,KeyError,TypeError,AttributeError):
+                        skipped+=1
+                        continue
+                    mapping[len(rows)]=p
+                    rows.append(r)
+            else:rows=catalog(paths[0])
+            if not rows:raise ValueError()
+            self.records=rows;self.sources=mapping;self.demo=False
+            self.notice=f'{skipped} files skipped. Check session IDs and file format.' if skipped else ''
+            return self._state()
+        if action in ('root','measure'):
+            chosen=self.choose(True)
+            if not chosen:return None
+            path=chosen[0]
+            if action=='measure':
+                if self.growth.is_relative_to(path):raise ValueError()
+                growth.capture(self.growth,[growth.local(path)])
+                return disk_info(self.growth)
+            for c in CATEGORIES:cleanup.check(path/c)
+            for c in CATEGORIES:(path/c).mkdir(exist_ok=True)
+            self.root=path
+            return self._state()
+        if action=='vault':
+            exe=self.choose(filters=('Restic executable (*.exe)',))
+            if not exe:return None
+            if exe[0].suffix.lower()!='.exe':raise ValueError()
+            repo=self.choose(True)
+            if not repo:return None
+            if not a.get('password'):raise ValueError()
+            self.vault=Vault(exe[0],repo[0],a['password'])
+            if a['save']:
+                files=self.choose(filters=('Session files (*.jsonl)',))
+                if not files:return None
+                self.vault.save(files[0])
+            return self.vault.entries()
+        if action=='recover' and self.vault:
+            paths=self.choose(True)
+            if not paths:return None
+            return str(self.vault.restore(a['snapshot'],paths[0]))
+        raise ValueError()
+
+    def call(self,action,args):
+        with self.lock:
+            try:return dict(ok=True,value=self._dispatch(action,args))
+            except Exception as exc:
+                return dict(ok=False,error=type(exc).__name__)

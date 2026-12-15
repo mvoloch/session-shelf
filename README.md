@@ -1,51 +1,54 @@
 # Session Shelf
 
-Preview 4 adds **Linha do tempo**. Pick a recurring phrase or type a topic, optionally filter by project, and choose the date order. Select a conversation and click **Seguir este assunto** to explore across providers. Use **Limpar** to start over. Dates describe the available session record, not individual turns.
+Find a conversation, follow a topic across tools and see what is taking up disk space. Preview 5 is a local Windows desktop app with an English interface.
 
-Explicit links require unique IDs from the same source. Separate lexical suggestions require two or more shared terms and a weighted Jaccard score of at least 0.18 on titles and available request excerpts. Suggestions show the matching words. No transitive guesses, automatic renaming or changes to provider data. Suggestions can miss synonyms and include false matches. Keep personal and corporate catalogs separate.
+## Run the preview
 
-**Onde parei** shows recent work by project and source without manual pins. Search includes the last available request. Catalogs can optionally supply a string `parent` containing a session ID from the same source and a short string `last`. The previous conversation button follows unambiguous links only. Use one account per catalog. Imported data never asserts live activity. No changes are made to provider sidebars.
+Use Windows 11 with Microsoft Edge WebView2 and Python 3.12 or newer. Extract the package into a new folder. Run these commands in PowerShell from that folder.
 
-Preview 3 adds local disk change tracking. In **Uso do espaço**, choose **Medir pasta** twice for the same folder at different times. Compare matching files or folder totals. Each scan records paths for files of at least 1 MiB, logical sizes, folder totals and disk free space. The last 48 snapshots are private in the user's .session-shelf/growth directory. Do not share them. No scheduler is installed. Scanning a large directory may take a while.
+    python -m venv .venv
+    .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+    .\.venv\Scripts\python.exe -B desktop.py
 
-An entry may appear or disappear because of a rename, a size threshold or an access error. Missing entries are never counted as verified deletions. The display limits results to 500 per filter. Logical growth includes hard links and can differ from physical storage consumption. Directory changes do not identify the process responsible.
+Start with the fictional workspace. Press Ctrl+K and search for **release**. Open a result, then choose **Related timeline**. Use **Open sessions** on Overview to replace the examples with Claude Code or Codex JSONL files or a metadata catalog. Use separate catalogs for separate accounts. The sample workspace shows your actual drive space. Maintenance actions operate on real files, even while example sessions are open.
 
-Preview 2 checks every line of native session files before showing a title. It reports mixed conversation IDs, mismatched UUID filenames, missing readable user turns and files changed during the scan. Catalog imports remain metadata only. Successful inspection does not prove full recovery. Scanning a large selection can take time.
+## Find your work
 
-Local preview for Windows 11, tested with Python and Tk. No release license has been selected. This source archive contains fictional examples only.
+Overview lists active conversations by last recorded activity. Sessions supports project and source filters. All excludes hidden items. Open Hidden to bring one back. Imported records cannot claim a live connection. Labels, project assignments and favorites in this portable preview last only for the current dataset in this window. Refresh updates disk readings but does not reimport files.
 
-## Desktop
+Timeline groups sessions by local day. Dates describe session records, not individual messages. Catalogs may supply a last request excerpt in last and a parent session ID in parent. Explicit links require unique IDs from the same source. Similar results use at least two shared terms and a weighted Jaccard score of at least 0.18 on titles and available request excerpts. Suggestions can miss synonyms or be wrong. Opening a match shows the available preview, up to 120,000 characters.
 
-Extract to a new folder and run from that folder with Python 3.12 or later.
+## Maintenance
 
-    python -B desktop.py
+In Storage, use Measure folder twice on the same folder at different times. Folder totals and logical file sizes can differ from disk consumption because of hard links or compression. File listings start at 1 MiB. A missing entry can reflect a rename, a threshold or an access error. The last 48 samples in ~/.session-shelf/growth contain private paths.
 
-Start with example.jsonl. Search titles and projects, switch to one result per project, or open native session files from one account. Use the project tab to organize directories. The review tab lists possible leftovers in a selected folder by modification date and name. A scan may take time and miss inaccessible files. The cache tool has separate controls. Read [CLEANUP.md](CLEANUP.md) and [SECURITY.md](SECURITY.md) before using them.
+File review is read-only. Cleanup uses explicit rules and a quarantine. Read [the cleanup policy](CLEANUP.md) before using it. This build installs no scheduled tasks or private account integrations.
 
-For encrypted storage, select an official restic executable and an empty local folder or an existing compatible repository. Save one JSONL file per operation. Verification reads the entire file into memory. Restore to a fresh directory and compare before relying on the backup. A catalog only contains metadata unless you explicitly save the underlying transcript. This preview does not install a scheduler, synchronize accounts, change native sidebars or include any private desktop integrations.
+Backups requires a trusted Windows Restic executable. Choose a local repository and a single JSONL file. Store the password separately. Restore into a fresh directory and verify the content. A catalog alone cannot recover original messages. Use only trusted input files and repositories. Keep private data outside this source tree.
 
-To verify the package, set SHELF_RESTIC to the full path of a trusted restic executable for the optional recovery test, then run
+## Verify
+
+Set SHELF_RESTIC to an absolute Restic executable path for the optional recovery test.
 
     python -B -m unittest discover
-    python -B desktop.py --smoke
 
 ## Project organizer
 
-Use Python 3.12+ on Windows. Keep the configuration and generated catalog in a private directory outside this source tree. With a test root such as D:/Demo, create the five directories Corporativo, Pessoal, Infraestrutura, Laboratorio and Arquivo. Save the following fictional example as policy.json.
+Use Python 3.12+ on Windows. Keep the configuration and generated catalog in a private directory outside this source tree. With a test root such as D:/Demo, create the five directories Work, Personal, Infrastructure, Lab and Archive. Save the following fictional example as policy.json.
 
     {"root":"D:/Demo","legacy":[]}
 
     python -I -B projects.py D:/Private/policy.json audit
-    python -I -B projects.py D:/Private/policy.json new Pessoal demo-one
+    python -I -B projects.py D:/Private/policy.json new Personal demo-one
 
-The audit writes catalog.json beside the policy. It checks only registered paths and the first two levels of the root. Register existing folders as objects with name, path, kind (principal or vinculada) and category. Use actual paths for agents. Explorer shortcuts are navigation aids only. Arquivo is reserved for references. The creator makes a directory and README, rejects name collisions and skips automatic migration. If creation is interrupted, inspect the directory and lock before retrying. No background service or system-wide enforcement is included here.
+The audit writes catalog.json beside the policy. It checks only registered paths and the first two levels of the root. Register existing folders as objects with name, path, kind (principal or vinculada) and category. Use actual paths for agents. Explorer shortcuts are navigation aids only. Archive is reserved for references. The creator makes a directory and README, rejects name collisions and skips automatic migration. If creation is interrupted, inspect the directory and lock before retrying. No background service or system-wide enforcement is included here.
 
 ## Command line
 
 Run from this folder with the fictional catalog.
 
     python shelf.py example.jsonl --latest
-    python shelf.py example.jsonl irrigacao
+    python shelf.py example.jsonl irrigation
     python -m unittest
 
 For an experimental read-only preview of uncompressed Codex and Claude Code JSONL transcripts, pass explicit files from one account. The first user text (up to 100 characters) and the folder name can contain sensitive information. Output stays in your terminal unless redirected. File modification time is a proxy, folder names can collide, and unsupported inputs may be skipped with a warning. Use only trusted local paths.

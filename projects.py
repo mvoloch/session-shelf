@@ -7,7 +7,7 @@ import re
 import stat
 import tempfile
 
-CATEGORIES = ('Corporativo', 'Pessoal', 'Infraestrutura', 'Laboratorio', 'Arquivo')
+CATEGORIES = ('Work', 'Personal', 'Infrastructure', 'Lab', 'Archive')
 
 
 def plain(path):
@@ -63,7 +63,7 @@ def inspect(root, registry):
                 continue
             if p in known:
                 continue
-            if category == 'Arquivo':
+            if category == 'Archive':
                 issues.append(f'Revisar: {p}')
                 continue
             rows.append(dict(category=category, path=str(p), name=p.name, kind='novo'))
@@ -95,7 +95,7 @@ def create(root, registry, category, name):
             dest = root / category / name
             dest.mkdir()
             with (dest / 'README.md').open('x', encoding='utf8') as f:
-                f.write(f'# {name}\n\n## Objetivo\n\n## Como executar\n\n## Próximo passo\n')
+                f.write(f'# {name}\n\n## Goal\n\n## How to run\n\n## Next step\n')
             return dest
         finally:
             lock.close()

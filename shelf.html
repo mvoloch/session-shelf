@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Session Shelf</title>
+    <style>
+      /*STYLE*/
+    </style>
+  </head>
+  <body>
+    <aside>
+      <div class="brand">
+        <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+          <path d="M3 10 16 3l13 7-13 7Z" fill="#c3caff" />
+          <path
+            d="m3 15 13 7 13-7M3 21l13 7 13-7"
+            stroke="#8b96ff"
+            stroke-width="3"
+            stroke-linejoin="round"
+          /></svg
+        >Session Shelf
+      </div>
+      <nav id="nav"></nav>
+      <div id="shortcuts"></div>
+      <div class="asideFoot" id="foot"></div>
+    </aside>
+    <main>
+      <header>
+        <div id="crumb"></div>
+        <label class="search"
+          ><span id="glass"></span
+          ><input
+            type="search"
+            id="query"
+            placeholder="Search sessions and projects"
+            aria-label="Search sessions and projects"
+          /><kbd>Ctrl K</kbd></label
+        ><button
+          id="refresh"
+          data-action="refresh"
+          aria-label="Refresh workspace"
+          title="Refresh workspace"
+        ></button>
+      </header>
+      <div id="scroll">
+        <div id="content">
+          <div class="loading">
+            <i></i><b>Loading your workspace</b
+            ><small>Reading local session records…</small>
+          </div>
+        </div>
+      </div>
+    </main>
+    <dialog id="dialog"></dialog>
+    <div id="toast" role="status" hidden></div>
+    <script>
+      /*SCRIPT*/
+    </script>
+  </body>
+</html>

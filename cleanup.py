@@ -325,15 +325,15 @@ def gui(home,base,test=False,parent=None):
     import threading,queue
     root=parent if parent is not None else tk.Tk()
     if parent is None:
-        root.title("Histórico de IAs   /   Limpeza do disco")
+        root.title("Session Shelf / Cleanup")
         root.geometry("1080x670")
     if test:root.withdraw()
     main=ttk.Frame(root,padding=18)
     main.pack(fill="both",expand=True)
-    ttk.Label(main,text="Limpeza do disco",font=("Segoe UI",18,"bold")).pack(anchor="w")
-    summary=tk.StringVar(value="Medindo pastas locais…")
+    ttk.Label(main,text="Disk cleanup",font=("Segoe UI",18,"bold")).pack(anchor="w")
+    summary=tk.StringVar(value="Scanning local folders…")
     ttk.Label(main,textvariable=summary,padding=(0,8)).pack(anchor="w")
-    columns=["Grupo","Total MB","Variação MB","Elegível MB","Guardado MB","Regra"]
+    columns=["Group","Total MB","Change MB","Eligible MB","Held MB","Rule"]
     panel=ttk.Frame(main)
     panel.pack(fill="both",expand=True)
     tree=ttk.Treeview(panel,columns=columns,show="headings",selectmode="browse")
@@ -355,9 +355,9 @@ def gui(home,base,test=False,parent=None):
         k=tree.selection()[0]
         if k in RULES:
             path,kind,days=RULES[k]
-            detail.set(str(home/path)+f"\nSó padrões técnicos previstos e sem alteração há {days} dias. Proteger impede a limpeza e o descarte. Recuperar protege o grupo.")
+            detail.set(str(home/path)+f"\nOnly matching technical files unchanged for {days} days. Protection blocks cleanup and expiration. Restoring protects the group.")
         else:
-            detail.set(str(home/WATCH[k])+"\nSomente medição. Projeto, histórico ou componente de uso incerto.")
+            detail.set(str(home/WATCH[k])+"\nMeasure only. Project, history or uncertain use.")
     def show():
         hist=read_json(base/"history.json",[])
         if not hist:return
@@ -367,29 +367,29 @@ def gui(home,base,test=False,parent=None):
         rows=r["rows"]
         tree.delete(*tree.get_children())
         for k,x in sorted(rows.items(),key=lambda a:(-a[1]["ready"],-a[1]["total"])):
-            label="Somente medir" if k not in RULES else "Protegido" if k in r["protected"] else f"Após {RULES[k][2]} dias"
+            label="Measure only" if k not in RULES else "Protected" if k in r["protected"] else f"After {RULES[k][2]} days"
             if x["errors"]:label+=" · incompleto"
             if x["skip"]:label+=f" · {x['skip']} ignorados"
             delta=mb(x["total"]-prev[k]["total"]) if k in prev and len(hist)>1 else "—"
-            tree.insert("","end",iid=k,values=(k,mb(x["total"]),delta,mb(x["ready"]),mb(x.get("held",0)),label))
+            tree.insert("","end",iid=k,values=(k.replace("Empresa","Work").replace("logs técnicos","technical logs").replace("logs rotativos","rotating logs").replace("compilação","build cache").replace("temporários","temporary files").replace("prévia","preview").replace("histórico","history").replace("máquina virtual pessoal","personal virtual machine").replace("máquina virtual empresa","work virtual machine").replace("sessões","sessions").replace("projetos e cópias Git","projects and Git copies").replace("cache dos plugins","plugin cache").replace("dados","data").replace("pacotes","packages").replace("conversas","conversations"),mb(x["total"]),delta,mb(x["ready"]),mb(x.get("held",0)),label))
         when=lambda x:dt.datetime.fromtimestamp(x["time"]).strftime("%d/%m %H:%M")
         last=next((a for a in reversed(hist) if a["action"] in ("daily","clean")),None)
-        info="Nenhuma limpeza registrada."
+        info="No cleanup recorded."
         if last:
             st=last["stats"]
             net=st.get("removed",0)-st.get("packed",0)+st.get("expired",0)
-            info=f"Limpeza de {when(last)} · saldo lógico {mb(net)} MB · {st.get('count',0)} itens · {st.get('skipped',0)} pulados."
-        summary.set(f"{when(r)}   ·   {r['free']/1e9:.1f} GB livres   ·   {mb(sum(x['ready'] for x in rows.values()))} MB elegíveis   ·   Variação desde {when(old)}   ·   {r['stats'].get('errors',0)} falhas\n"+info)
-        detail.set("Selecione um grupo para ver a pasta. Guardado indica o tamanho compactado na quarentena. O saldo lógico pode diferir do espaço físico.")
+            info=f"Cleanup on {when(last)} · logical balance {mb(net)} MB · {st.get('count',0)} items · {st.get('skipped',0)} skipped."
+        summary.set(f"{when(r)}   ·   {r['free']/1e9:.1f} GB free   ·   {mb(sum(x['ready'] for x in rows.values()))} MB eligible   ·   Change since {when(old)}   ·   {r['stats'].get('errors',0)} errors\n"+info)
+        detail.set("Select a group to see its folder. Held shows compressed quarantine size. Logical sizes may differ from disk usage.")
     def start(action):
         group=tree.selection()[0] if tree.selection() else None
         if action=="scan":group=None
-        elif group not in RULES:return messagebox.showinfo("Limpeza","Selecione um grupo com regra de limpeza.")
+        elif group not in RULES:return messagebox.showinfo("Cleanup","Choose a group with a cleanup rule.")
         if action in ("clean","restore"):
-            msg="Mover os resíduos elegíveis para quarentena compactada?" if action=="clean" else "Restaurar os itens guardados sem substituir arquivos existentes?"
+            msg="Move eligible files into compressed quarantine?" if action=="clean" else "Restore files without overwriting existing files?"
             if not messagebox.askyesno(group,msg):return
         for b in buttons:b.state(["disabled"])
-        summary.set("Conferindo arquivos…")
+        summary.set("Checking files…")
         def work():
             try:
                 with lock(base):r=run(home,base,action,group)
@@ -401,18 +401,18 @@ def gui(home,base,test=False,parent=None):
         except queue.Empty:pass
         else:
             for b in buttons:b.state(["!disabled"])
-            if isinstance(result,str):summary.set("Não foi possível concluir. Aguarde outra execução e tente de novo. "+result)
+            if isinstance(result,str):summary.set("Could not complete the operation. Wait for other scans to finish and retry. "+result)
             else:
                 show()
-                if result.get("conflicts"):detail.set("Há arquivos novos no destino. As versões guardadas foram preservadas na quarentena.")
+                if result.get("conflicts"):detail.set("Destination files exist. Saved versions remain in quarantine.")
         root.after(250,tick)
-    for label,action in [("Medir novamente","scan"),("Limpar grupo","clean"),("Proteger / liberar","protect"),("Recuperar grupo","restore")]:
+    for label,action in [("Scan again","scan"),("Clean group","clean"),("Toggle protection","protect"),("Restore group","restore")]:
         b=ttk.Button(foot,text=label,command=lambda a=action:start(a))
         b.pack(side="left",padx=(0,8))
         buttons.append(b)
     tree.bind("<<TreeviewSelect>>",select)
     policy=read_json(base/"retention.json",{}).get("expire_after_days")
-    ttk.Label(foot,text="Quarentena de 7 dias" if policy==7 else "Sem descarte automático").pack(side="right")
+    ttk.Label(foot,text="Seven-day quarantine" if policy==7 else "Automatic expiration off").pack(side="right")
     show()
     if test:
         root.update()
