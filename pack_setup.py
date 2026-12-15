@@ -11,7 +11,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 MANIFEST = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity version="20.0.0.0" name="SessionShelf.Setup" type="win32"/>
+  <assemblyIdentity version="21.0.0.0" name="SessionShelf.Setup" type="win32"/>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security><requestedPrivileges>
       <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
@@ -75,6 +75,7 @@ def main():
                 "/optimize+",
                 f"/out:{setup}",
                 f"/win32manifest:{manifest}",
+                f"/win32icon:{Path(__file__).with_name('shelf.ico').resolve()}",
                 f"/resource:{archive},SessionShelf.Payload.zip",
                 "/reference:System.IO.Compression.dll,System.Drawing.dll,"
                 "System.Windows.Forms.dll,Microsoft.CSharp.dll",

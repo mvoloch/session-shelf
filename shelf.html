@@ -15,15 +15,16 @@
   <body>
     <aside>
       <div class="brand">
-        <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
-          <path d="M3 10 16 3l13 7-13 7Z" fill="#c3caff" />
-          <path
-            d="m3 15 13 7 13-7M3 21l13 7 13-7"
-            stroke="#8b96ff"
-            stroke-width="3"
-            stroke-linejoin="round"
-          /></svg
-        >Session Shelf
+        <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64" aria-hidden="true">
+          <defs>
+            <linearGradient id="shelfTile" x2=".7" y2="1">
+              <stop stop-color="#7966ff"/><stop offset="1" stop-color="#3426ad"/>
+            </linearGradient>
+          </defs>
+          <rect x="1" y="1" width="62" height="62" rx="16" fill="url(#shelfTile)"/>
+          <path fill="#fff" d="M20 12h32v7a8 8 0 0 1-8 8H25L12 36V20a8 8 0 0 1 8-8Z"/>
+          <path fill="#61f6d2" d="M44 52H12v-7a8 8 0 0 1 8-8h19l13-9v16a8 8 0 0 1-8 8Z"/>
+        </svg>Session Shelf
       </div>
       <nav id="nav"></nav>
       <div id="shortcuts"></div>

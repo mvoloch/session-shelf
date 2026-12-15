@@ -33,7 +33,7 @@ function pilotSummary() {
             ? "Incomplete"
             : "Reported complete";
   return [
-    "Session Shelf • Preview 20 • Windows pilot",
+    "Session Shelf • Preview 21 • Windows pilot",
     "Synthetic Claude card check — " + (rehearsal?.status || "not run"),
     "Synthetic Codex command check — " + (cliResult || "not run"),
     "Original app (tester report) — " + pilotApps[pilotApp],
