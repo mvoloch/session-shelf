@@ -386,6 +386,182 @@ let examplesOpen = false,
 let firstResults = false,
   toolsVisible = false;
 let organizeNext = false;
+function diskFindings(report) {
+  const rows = Object.entries(report?.rows || {}).sort(
+    (a, b) => b[1].ready - a[1].ready || b[1].total - a[1].total,
+  );
+  const ready = rows.filter(
+    ([name, r]) =>
+      Object.hasOwn(db.cleanable, name) &&
+      !report.protected.includes(name) &&
+      r.ready > 0,
+  );
+  const held = rows.filter(([, r]) => r.held > 0);
+  const stored =
+    report?.stored ?? held.reduce((total, [, r]) => total + r.held, 0);
+  const total = ready.reduce((total, [, r]) => total + r.ready, 0);
+  const errors = Math.max(
+    report?.stats?.errors || 0,
+    rows.reduce((sum, [, r]) => sum + (r.errors || 0), 0),
+  );
+  const skipped = Math.max(
+    report?.action === "checkup" ? report.stats.skipped : 0,
+    rows.reduce((sum, [, r]) => sum + (r.skip || 0), 0),
+  );
+  return {
+    rows,
+    ready,
+    held,
+    stored,
+    total,
+    errors,
+    skipped,
+    partial: !!(errors || skipped || report?.limited),
+  };
+}
+function workspaceCheck() {
+  const { ready, stored, total, partial } = diskFindings(care);
+  const b = db.batch;
+  const unassigned = active.filter((r) => r.project === "Unassigned").length;
+  const actions = [];
+  const add = (title, reason, action, label, value = "") =>
+    actions.push({ title, reason, action, label, value });
+  if (stored && db.expiry)
+    add(
+      size(stored) + " in quarantine",
+      "Daily cleanup can remove items after seven days. Check for files you need back.",
+      "check-held",
+      "Review quarantine",
+    );
+  const reviewFiles = () => {
+    const [name, row] = ready[0];
+    add(
+      size(total) + " in old caches or logs",
+      "Largest group · " +
+        cleanName(name) +
+        " · " +
+        size(row.ready) +
+        ". Actual space savings may be smaller.",
+      "check-files",
+      "Review largest group",
+      name,
+    );
+  };
+  if (total >= 100000000) reviewFiles();
+  if (!db.demo && b.suggestions.length)
+    add(
+      num(b.suggestions.length) +
+        (b.suggestions.length === 1
+          ? " suggested project match"
+          : " suggested project matches"),
+      "Review the evidence before labeling chats in Shelf. Folders stay in place.",
+      "ops-review",
+      "Review matches",
+      "assign",
+    );
+  if (ready.length && total < 100000000) reviewFiles();
+  if (!db.demo && unassigned)
+    add(
+      num(unassigned) +
+        (unassigned === 1 ? " chat needs" : " chats need") +
+        " a project",
+      "Start with active conversations that have no project label.",
+      "ops-unassigned",
+      "Assign projects",
+    );
+  if (!db.demo && b.archive.length)
+    add(
+      num(b.archive.length) +
+        (b.archive.length === 1 ? " inactive chat" : " inactive chats"),
+      "These conversations have been inactive for more than seven days. Review before archiving.",
+      "ops-review",
+      "Review inactive",
+      "shelve",
+    );
+  const growth = (db.disk?.groups || [])
+    .filter((g) => g[3] >= 100000000)
+    .sort((a, b) => b[3] - a[3])[0];
+  if (growth)
+    add(
+      "A folder grew by " + size(growth[3]),
+      "Largest recorded increase between " +
+        date(db.disk.start) +
+        " and " +
+        date(db.disk.end) +
+        (db.disk.errors ? " · Partial data." : ".") +
+        " Check what changed before deciding what to keep.",
+      "nav",
+      "View storage",
+      "storage",
+    );
+  if (!care || partial)
+    add(
+      !care ? "Disk check unavailable" : "Partial disk check",
+      !care
+        ? "Try a manual scan to inspect known folders."
+        : "Some paths were skipped or the quick check reached its limit. A full check of known folders may take several minutes.",
+      "nav",
+      "See scan options",
+      "care",
+    );
+  if (db.demo)
+    add(
+      "Check your conversations",
+      "Review project matches and inactive chats in accounts you authorize.",
+      "organize-connect",
+      "Review conversations",
+    );
+  if (stored && !db.expiry)
+    add(
+      size(stored) + " in quarantine",
+      "Automatic removal is off. Review files you might want to restore.",
+      "check-held",
+      "Review quarantine",
+    );
+  const item = ({ title, reason, action, label, value }, i) =>
+    '<div class="advice"><div><b>' +
+    title +
+    "</b><small>" +
+    reason +
+    "</small></div>" +
+    btn(action, label, value, i === 0 ? "primary" : "secondary") +
+    "</div>";
+  return (
+    '<section class="checkup" aria-label="Workspace check"><div class="checkTitle"><b>' +
+    (actions.length
+      ? "Start here"
+      : "No actions suggested for the items checked") +
+    "</b>" +
+    "<small>" +
+    (care
+      ? (partial ? "Partial check" : "Checked") + " · " + date(care.time)
+      : "Check unavailable") +
+    "</small>" +
+    btn("recheck", "Check again", "", "link") +
+    "</div>" +
+    actions.slice(0, 2).map(item).join("") +
+    (actions.length > 2
+      ? "<details><summary>" +
+        num(actions.length - 2) +
+        " more to review</summary>" +
+        actions
+          .slice(2)
+          .map((r, i) => item(r, i + 2))
+          .join("") +
+        "</details>"
+      : "") +
+    '<small class="scope">' +
+    (care?.action === "checkup"
+      ? num(care.folders) +
+        " cache and log folder" +
+        (care.folders === 1 ? "" : "s") +
+        " checked"
+      : "Known folders") +
+    " · " +
+    (db.demo ? "No chats connected" : "Loaded chats only") +
+    " · Check only</small></section>"
+  );
+}
 function mainTasks() {
   const task = (target, glyph, title, sub) =>
     btn(
@@ -402,7 +578,9 @@ function mainTasks() {
       "mainTask",
     );
   return (
-    '<h1>What would you like to do?</h1><div class="mainTasks">' +
+    "<h1>Workspace check</h1>" +
+    workspaceCheck() +
+    '<div class="mainTasks">' +
     task(
       "projects",
       "projects",
@@ -1191,16 +1369,10 @@ function protectedGroupText(group) {
 }
 function cleanup() {
   const scanned = !!care?.time;
-  const rows = Object.entries(care?.rows || {}).sort(
-    (a, b) => b[1].ready - a[1].ready || b[1].total - a[1].total,
-  );
+  const { rows, ready, held, stored, total, errors, skipped, partial } =
+    diskFindings(care);
   const protectedGroup = (s) => (care?.protected || []).includes(s);
-  const eligible = ([s, r]) =>
-    Object.hasOwn(db.cleanable, s) && !protectedGroup(s) && r.ready > 0;
-  const ready = rows.filter(eligible),
-    held = rows.filter(([, r]) => r.held > 0);
-  const other = rows.filter((x) => !eligible(x));
-  const total = ready.reduce((n, [, r]) => n + r.ready, 0);
+  const other = rows.filter((x) => !ready.includes(x));
   const expiry = db.expiry
     ? "Daily cleanup may discard quarantined files after seven days. Restore them before then."
     : "Automatic removal is off. Files stay in quarantine until you restore them or change retention.";
@@ -1214,18 +1386,17 @@ function cleanup() {
     "</small></div>" +
     actions +
     "</div>";
-  const skipped = rows.reduce((n, [, r]) => n + (r.skip || 0), 0);
-  const errors = Math.max(
-    care?.stats?.errors || 0,
-    rows.reduce((n, [, r]) => n + (r.errors || 0), 0),
-  );
   return (
     heading(
       "Clean up",
       "Check known AI cache and log folders on this computer. Scanning does not move or delete files.",
       btn(
         "scan",
-        scanned ? "Scan again" : "Scan temporary files",
+        care?.action === "checkup"
+          ? "Scan known folders"
+          : scanned
+            ? "Scan again"
+            : "Scan temporary files",
         "",
         ready.length ? "secondary" : "primary",
       ),
@@ -1252,9 +1423,11 @@ function cleanup() {
         " · " +
         size(care.free) +
         " free on this drive at that time</p>" +
-        (errors || skipped
+        (partial
           ? note(
-              "Incomplete check · " +
+              (care.limited
+                ? "Quick check limit reached · "
+                : "Incomplete check · ") +
                 num(errors) +
                 " errors · " +
                 num(skipped) +
@@ -1290,20 +1463,26 @@ function cleanup() {
             : '<p class="explain">Scan again to check for changes or inspect a folder below.</p>',
         ) +
         panel(
-          "Quarantine · " + size(held.reduce((n, [, r]) => n + r.held, 0)),
+          "Quarantine · " + size(stored),
           note(expiry) +
-            (held
-              .map(([s, r]) =>
-                entry(
-                  s,
-                  size(r.held) + " stored on this drive",
-                  db.rules.includes(s)
-                    ? btn("restore", "Restore", s)
-                    : "Review manually",
-                ),
-              )
-              .join("") ||
-              '<p class="explain">No quarantined files reported.</p>'),
+            (care.stored != null && stored > 0
+              ? line(
+                  "Check stored files",
+                  "Read the group details before choosing what to restore.",
+                  btn("check-held", "Review quarantine"),
+                )
+              : held
+                  .map(([s, r]) =>
+                    entry(
+                      s,
+                      size(r.held) + " stored on this drive",
+                      db.rules.includes(s)
+                        ? btn("restore", "Restore", s)
+                        : "Review manually",
+                    ),
+                  )
+                  .join("") ||
+                '<p class="explain">No quarantined files reported.</p>'),
         ) +
         '<details class="advanced tools"><summary>Protected and other folders (' +
         other.length +
@@ -1622,7 +1801,7 @@ function draw() {
       : db.demo
         ? "No chats connected"
         : "Local workspace") +
-    "</b><small>Session Shelf · Preview 23</small>";
+    "</b><small>Session Shelf · Preview 24</small>";
   $("crumb").innerHTML =
     ([
       "vault",
@@ -1853,6 +2032,27 @@ async function act(a, v) {
     draw();
     return;
   }
+  if (a === "recheck") {
+    return act("refresh");
+  }
+  if (a === "check-held" || a === "check-files") {
+    if (a === "check-held" && care?.stored != null) {
+      const result = await api("inspect-quarantine");
+      for (const [key, r] of Object.entries(result.rows)) {
+        if (!care.rows[key]) care.rows[key] = r;
+        else care.rows[key].held = r.held;
+      }
+      delete care.stored;
+      care.stats.errors += result.errors;
+    }
+    reset("care");
+    draw();
+    if (a === "check-files") return act("clean", v);
+    const recovery = $("content").querySelector('[data-action="restore"]');
+    if (recovery) recovery.scrollIntoView({ block: "center" });
+    else toast("No restorable groups found. Review the check for errors.");
+    return;
+  }
   if (a === "organize-connect" || a === "search-topic") {
     organizeNext = a === "organize-connect";
     return searchTopic();
@@ -1960,7 +2160,7 @@ async function act(a, v) {
         note(
           examplesOpen
             ? "Exit examples to return to your own workspace."
-            : "Open Session Shelf 23 from Start to connect your own apps.",
+            : "Open Session Shelf 24 from Start to connect your own apps.",
         ) +
         line(
           "Discover",
@@ -2008,7 +2208,13 @@ async function act(a, v) {
     related = null;
     report = null;
     care = null;
-    if (page === "care") care = await api("care");
+    if (!db.tour) {
+      try {
+        care = await api("checkup");
+      } catch {
+        care = null;
+      }
+    }
   } else if (!db) return;
   else if (a === "organize") {
     reset("sessions");
@@ -2033,7 +2239,6 @@ async function act(a, v) {
     const previous = filter;
     reset(a === "all" ? "sessions" : a === "reset" ? page : v);
     if (a === "all") filter = previous;
-    if (page === "care") care = await api("care");
   } else if (a === "more") limit += 80;
   else if (a === "sort") reverse = !reverse;
   else if (a === "filter") {

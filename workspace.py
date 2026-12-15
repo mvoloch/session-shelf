@@ -382,6 +382,16 @@ class Workspace:
             else:projects.create(self.root,[],CATEGORIES[category],a['name'])
             return self._state()
         if action=='storage':return disk_info(self.growth)
+        if action=='checkup' and not self.tour:
+            import checkup
+            return checkup.inspect(Path.home(), self.care)
+        if action=='inspect-quarantine' and not self.tour:
+            import maintenance
+            box=self.care/'quarantine'
+            cleanup.check(box)
+            rows={}
+            errors=maintenance._held(box,rows)
+            return dict(rows=rows,errors=errors)
         if action=='care':
             data=cleanup.read_json(self.care/'history.json',[])
             return data[-1] if data else {}

@@ -1022,3 +1022,16 @@ dialog .flex {row-gap:10px}
 #content>.panel>.explain {padding:0 20px 16px;margin:0}
 .workspaceMore {margin-bottom:20px}
 .workspaceMore>summary {cursor:pointer}
+
+.checkup {text-align:left;margin:18px auto 0;max-width:840px;background:white;border:1px solid var(--line);border-radius:16px;padding:14px 20px}
+.checkTitle,.advice {display:flex;align-items:center;gap:14px}
+.checkTitle>b {font-size:17px;margin-right:auto}
+.advice {border-top:1px solid var(--line);padding:12px 0;justify-content:space-between}
+.advice b {font-size:16px}
+.checkup small {display:block;color:var(--muted);line-height:1.45}
+.checkup summary {cursor:pointer;font-weight:600;color:var(--accent);padding:6px 0}
+.checkup .scope {padding-top:8px;border-top:1px solid var(--line)}
+.firstVisit .welcome .checkup button {font-size:14px;padding:9px 12px}
+.welcome>svg {display:none}
+.welcome h1,.homeSearch h1 {font-size:28px}
+@media(max-width:960px){.checkup{padding:10px 14px}.advice{padding:9px 0}.checkTitle{flex-wrap:wrap;gap:6px}.advice button{white-space:normal;min-width:110px}}

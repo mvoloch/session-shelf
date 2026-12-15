@@ -1,6 +1,10 @@
-# Session Shelf 23
+# Session Shelf 24
 
-Install **SessionShelf-Setup-23.exe** from the private Windows release after checking its SHA-256. This build is unsigned. Stop if blocked. See [requirements and removal](PREVIEW23.md).
+Install **SessionShelf-Setup-24.exe** from the private Windows release after checking its SHA-256. This build is unsigned. Stop if blocked. See [requirements and removal](PREVIEW24.md).
+
+## Start with the workspace check
+
+Home shows up to two recommendations first. Expand the remaining suggestions or use **Check again** to refresh. **Partial check** means some paths could not be assessed. Review proposed actions before confirming. Opening the app does not move files. For scope and priority see [Workspace check](PREVIEW24.md#automatic-workspace-check).
 
 ## Organize
 
@@ -8,13 +12,13 @@ Select **Organize**. Choose **Review conversations** to load authorized accounts
 
 ## Clean up
 
-Choose **Clean up → Scan temporary files**. Review the groups with eligible files. Choose **Review files** for the size, age rule and sample paths. Cancel leaves the files in place. **Move to quarantine** stores compressed copies on the same drive and removes the selected group’s verified files from their original locations. Actual free space can differ. Read the retention notice. Choose **Restore** to put files back without overwriting existing files. A successful restore protects the group from future cleanup.
+Choose **Clean up → Scan known folders**. Review the groups with eligible files. Choose **Review files** for the size, age rule and sample paths. Cancel leaves the files in place. **Move to quarantine** stores compressed copies on the same drive and removes the selected group’s verified files from their original locations. Actual free space can differ. Read the retention notice. Choose **Restore** to put files back without overwriting existing files. A successful restore protects the group from future cleanup.
 
 ## Find a conversation
 
-1. Open **Session Shelf 23**. Type a topic and press Enter. You can also try a sample chat without opening any accounts.
+1. Open **Session Shelf 24**. Type a topic and press Enter. You can also try a sample chat without opening any accounts.
 2. Shelf searches the current library or opens previously authorized accounts. If prompted, select only accounts you recognize. Choose **Search selected accounts**. Remembering accounts is optional on a fresh install. During this pilot use disposable profiles.
 3. Click a title or press Enter in the results search field to open the first match. Use **Read conversation** for available text. Some accounts provide titles only. Check the destination before opening an original app.
 4. **More actions** includes project labels and related conversations. Press Escape to return. **Show all matches** keeps your search. **Change accounts** reopens the account picker in the quick results view.
 
-Search covers titles, projects and previews first. For a phrase buried in an older message, use the message search in results with at least three characters. Some sources have file, time and text limits. Outside the sample tour, disk tools act on real files. See [the pilot](PILOT23.md).
+Search covers titles, projects and previews first. For a phrase buried in an older message, use the message search in results with at least three characters. Some sources have file, time and text limits. Outside the sample tour, disk tools act on real files. See [the pilot](PILOT24.md).
