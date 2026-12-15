@@ -60,4 +60,22 @@ class OnboardingTest(unittest.TestCase):
             self.assertFalse(errors)
             self.assertEqual(discovery.load(discovery.STATE/'plan.json')['setup']['preferences']['hour'],11)
             self.assertFalse(jobs.ROOT.exists())
+            page.locator('nav [data-v="connectors"]').click()
+            page.locator('h1',has_text="Connectors").wait_for()
+            import json
+            from test_chat_export import conversation
+            file=root/'conversations.json'
+            file.write_text(json.dumps([dict(conversation(),is_archived=False)]))
+            with patch.object(bridge._service,'choose',return_value=[file]):
+                click('library-export')
+                page.locator('h1',has_text="Sessions").wait_for()
+                page.get_by_text('Synthetic chat',exact=True).first.click()
+                click('read')
+                page.locator('#text',has_text='Answer').wait_for()
+                self.assertFalse(page.locator('dialog [data-action="launch"]').count())
+                click('close')
+            page.locator('nav [data-v="connectors"]').click()
+            click('library-close')
+            page.wait_for_function('db.demo && !busy')
+            self.assertFalse(errors)
             page.close()

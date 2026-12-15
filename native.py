@@ -9,7 +9,9 @@ from pathlib import Path
 from shelf import UNKNOWN, fold, select
 
 
-def preview(path):
+def preview(path, *, check_origin=False):
+    terminal=False
+    incompatible=False
     source = ident = cwd = title = ""
     last = ""
     before = path.stat()
@@ -21,10 +23,13 @@ def preview(path):
             event = json.loads(line)
             if event.get("type") == "session_meta":
                 data = event["payload"]
+                terminal=data.get('source')=='cli' and data.get('originator')=='codex-tui'
                 source, ident, cwd = "Codex", data["id"], data.get("cwd")
                 identities.add((source, ident))
                 continue
             elif event.get("type") in ("user", "assistant") and not event.get("isMeta"):
+                incompatible |= event.get("entrypoint") not in (None,"cli") or bool(event.get("isSidechain"))
+                terminal |= event.get("entrypoint")=="cli" and event["type"]=="user"
                 identities.add(("Claude", event["sessionId"]))
                 if event["type"] != "user":
                     continue
@@ -57,7 +62,9 @@ def preview(path):
         raise ValueError("O identificador no nome do arquivo diverge da conversa.")
     project = (cwd or "").replace("\\", "/").rstrip("/").split("/")[-1] or UNKNOWN
     date = datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat()
-    return dict(source=source, id=ident, project=project, title=title or ident, date=date, last=last)
+    row=dict(source=source, id=ident, project=project, title=title or ident, date=date, last=last)
+    if check_origin:row["terminal"]=terminal and not incompatible
+    return row
 
 
 def main():

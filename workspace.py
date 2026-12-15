@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 import cleanup
 import connections
+import connectors
 import discovery
 import sqlite3
 import hashlib
@@ -108,6 +109,7 @@ class Workspace:
         self.version=''
         self.lock=threading.Lock()
         self.vault=None
+        self.library=None
         self.sources={}
         self.notice=''
         self.review=None
@@ -166,7 +168,7 @@ class Workspace:
             t=self.topics.times[i]
             result.append(dict(r,uid=i,time=t or 0,last=str(r.get('last') or '')[:360]))
         expiry=not self.tour and cleanup.read_json(self.care/'retention.json',{}).get('expire_after_days')==7
-        response=dict(destinations=settings.get('backupDestinations',[]),needsSetup=not self.tour and not self.private and not (discovery.STATE/'plan.json').exists(),tour=self.tour,batch=batch,expiry=expiry,rules=list(cleanup.RULES),rows=result,version=self.version,folders=dirs,private=bool(self.private),
+        response=dict(connected=bool(self.library),destinations=settings.get('backupDestinations',[]),needsSetup=not self.tour and not self.private and not (discovery.STATE/'plan.json').exists(),tour=self.tour,batch=batch,expiry=expiry,rules=list(cleanup.RULES),rows=result,version=self.version,folders=dirs,private=bool(self.private),
                       demo=self.demo,notice=self.private.notice if self.private else self.notice,
                       disk=None if self.tour else disk_info(self.growth),topics=self.topics.suggestions())
         if self.private:response['archives']=self.private.archives()
@@ -188,11 +190,42 @@ class Workspace:
         if action.startswith('ops-'):return operations.dispatch(self,action[4:],a)
         i=a.get('uid')
         if i is not None and (type(i)!=int or not 0<=i<len(self.rows)):raise ValueError()
+        if not self.private and not self.tour:
+            if action=='full' and self.library:
+                return self.library.search(a['query'])
+            if action=='connector-list':
+                return connectors.available()
+            if action in ('connector-open','connector-export'):
+                lib=connectors.Library()
+                if action=='connector-open':
+                    lib.load(a['ids'],a['limit'])
+                else:
+                    paths=self.choose(filters=('ChatGPT export (*.json)',))
+                    if not paths:return None
+                    lib.export(paths[0])
+                if not lib.rows:
+                    return dict(empty=True,notice=' '.join(lib.issues))
+                paths=[entry.path for entry in lib.entries]
+                self.labels(lib.rows,paths)
+                self.records,self.input_paths,self.library=lib.rows,paths,lib
+                self.sources={};self.demo=False
+                self.notice=' '.join(lib.issues)
+                return self._state()
+            if action=='connector-close':
+                self.records=examples()
+                self.sources={};self.library=None;self.demo=True
+                self.input_paths=[];self.notice=''
+                return self._state()
+            if action in ('connector-preview','launch'):
+                if not self.library or i is None:raise PermissionError()
+                if action=='connector-preview':return self.library.prepare(i)
+                return self.library.launch(i,a['token'])
         if action=='related':
             return [[j,why.replace('Selecionada','Selected').replace('Vínculo registrado','Linked session').replace('Sugestão','Similar')]
                     for j,why in self.topics.find(seed=i,archived=True)]
         if action=='read':
             if self.private:return self.private.read(i)
+            if self.library:return self.library.read(i)
             if i not in self.sources:return self.rows[i].get('last','')
             path=self.sources[i]
             cleanup.check(path)
@@ -249,13 +282,8 @@ class Workspace:
         if action=='import':
             if a.get('folder'):
                 if 'source' in a:
-                    state=discovery.inventory()
-                    scope=state['plan']['devices'].get(state['local'],{})
-                    if a['source'] not in scope.get('sources',[]):raise ValueError()
-                    fresh=discovery.inspect()
-                    roots=[Path(x['path']) for x in fresh['sources']
-                           if x['id']==a['source'] and x['status']=='detected'
-                           and x['capability']=='transcripts']
+                    roots=[Path(x['path']) for x in connectors.trusted([a['source']])
+                           if connectors.kind(x)=='cli']
                     if len(roots)!=1:raise ValueError()
                 else:roots=self.choose(True)
                 if not roots:return None
@@ -289,7 +317,7 @@ class Workspace:
             if not rows:raise ValueError()
             self.input_paths=mapping if a['native'] else [paths[0]]*len(rows)
             self.labels(rows,self.input_paths)
-            self.records=rows;self.sources=mapping;self.demo=False
+            self.library=None;self.records=rows;self.sources=mapping;self.demo=False
             self.notice=f'{skipped} files skipped. Check session IDs and file format.' if skipped else ''
             return self._state()
         if action in ('root','measure'):

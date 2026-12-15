@@ -15,6 +15,7 @@ const names = {
   sessions: "Sessions",
   timeline: "Timeline",
   projects: "Projects",
+  connectors: "Connectors",
   assessment: "Assessment",
   activity: "Activity",
   storage: "Storage",
@@ -23,6 +24,7 @@ const names = {
   vault: "Backups",
 };
 const paths = {
+  connectors: "M8 12h8M10 7H7a5 5 0 0 0 0 10h3M14 7h3a5 5 0 0 1 0 10h-3",
   assessment: "M2 4h20v16H2zM6 16V9m6 7V6m6 10v-4",
   activity: "M1 12h6l3-8 4 16 3-8h6",
   discovery: "M2 3h20v13H2zM8 21h8M12 16v5M6 12l4-4 3 3 4-4",
@@ -470,7 +472,7 @@ function sessions() {
           ? btn("companion", "Open remote dashboard ↗")
           : db.tour
             ? btn("nav", "Return to tour", "home")
-            : btn("import", "Open sessions", "", "primary"),
+            : btn("nav", "Connect sources", "connectors", "primary"),
     ) +
     (time && !related && !q.value
       ? '<div class="filters">' +
@@ -484,6 +486,15 @@ function sessions() {
     selector("origin", origin, "All sources", group(ordered, "source")) +
     selector("project", project, "All projects", group(ordered, "project")) +
     btn("reset", "Reset", "", "link") +
+    (db.connected && q.value.trim().length >= 3
+      ? btn(
+          "full",
+          "Search messages",
+          "",
+          "secondary",
+          "Up to 120,000 characters per session. Cards have no message text.",
+        )
+      : "") +
     (db.private && q.value.trim().length >= 3
       ? btn("full", "Search full text") + btn("semantic", "Find by meaning")
       : "") +
@@ -746,9 +757,9 @@ function draw() {
     );
   $("nav").innerHTML =
     "<h4>Workspace</h4>" +
-    Object.keys(names).slice(0, 5).map(nav).join("") +
+    Object.keys(names).slice(0, 6).map(nav).join("") +
     "<h4>Maintenance</h4>" +
-    Object.keys(names).slice(5).map(nav).join("");
+    Object.keys(names).slice(6).map(nav).join("");
   if (db.tour)
     $("nav").innerHTML =
       "<h4>Guided tour</h4>" +
@@ -771,10 +782,10 @@ function draw() {
   $("foot").innerHTML =
     '<b><i class="dot pulse"></i>' +
     (db.demo ? "Sample data" : "Local workspace") +
-    "</b><small>Session Shelf · Preview 14</small>";
+    "</b><small>Session Shelf · Preview 15</small>";
   $("crumb").innerHTML =
     "<span>" +
-    (Object.keys(names).indexOf(page) < 5 ? "Workspace" : "Maintenance") +
+    (Object.keys(names).indexOf(page) < 6 ? "Workspace" : "Maintenance") +
     " &nbsp; / </span>" +
     names[page];
   $("content").innerHTML =
@@ -796,6 +807,7 @@ function draw() {
       assessment: assessmentView,
       activity: activityView,
       discovery: setupView,
+      connectors: libraryView,
       sessions,
       timeline: sessions,
       storage,
@@ -813,7 +825,7 @@ function popup(html) {
 function detail(r) {
   const edit = !["archive", "turn"].includes(r.kind);
   popup(
-    `<div class="flex">${mark(r.source)}${source(r.source)} · ${date(r.time)}</div><h2>${label(r.title)}</h2><p>${label(r.project)} · ${esc(r.id)}</p><div class="flex">${r.launch ? btn("launch", "Open in " + source(r.destination) + " ↗", r.uid, "primary") : ""}${btn("read", "Read session", r.uid)}${btn("related", "Related timeline", r.uid)}${btn("copy", "Copy ID", r.uid)}</div><pre id="text">${esc(r.last) || "No preview available."}</pre>${edit ? '<div class="flex">' + btn("title", "Edit title", r.uid) + btn("assign", "Change project", r.uid) + btn("hidden", r.hidden ? "Unhide" : "Hide", r.uid) + "</div><small>These edits only affect Session Shelf.</small>" : ""}${r.native ? '<section><h3>Original app</h3><div class="flex">' + btn("rename", "Rename in app", r.uid) + (r.archived || (r.time && !r.running && Date.now() / 1000 - r.time > 604800) ? btn("native", r.archived ? "Unarchive in app" : "Archive in app", r.uid) : "") + "</div></section>" : ""}`,
+    `<div class="flex">${mark(r.source)}${source(r.source)} · ${date(r.time)}</div><h2>${label(r.title)}</h2><p>${label(r.project)} · ${esc(r.id)}</p><p class="wrap">${esc(r.reason || "")}</p><div class="flex">${r.launch ? btn("launch", db.connected ? "Review destination" : "Open in " + source(r.destination) + " ↗", r.uid, "primary") : ""}${btn("read", "Read session", r.uid)}${btn("related", "Related timeline", r.uid)}${btn("copy", "Copy ID", r.uid)}</div><pre id="text">${esc(r.last) || "No preview available."}</pre>${edit ? '<div class="flex">' + btn("title", "Edit title", r.uid) + btn("assign", "Change project", r.uid) + btn("hidden", r.hidden ? "Unhide" : "Hide", r.uid) + "</div><small>These edits only affect Session Shelf.</small>" : ""}${r.native ? '<section><h3>Original app</h3><div class="flex">' + btn("rename", "Rename in app", r.uid) + (r.archived || (r.time && !r.running && Date.now() / 1000 - r.time > 604800) ? btn("native", r.archived ? "Unarchive in app" : "Archive in app", r.uid) : "") + "</div></section>" : ""}`,
   );
 }
 function toast(s, wait = false) {
@@ -879,6 +891,15 @@ async function act(a, v) {
     value = $("value")?.value,
     approved = a.startsWith("yes-");
   if (approved) a = a.slice(4);
+  if (
+    db &&
+    !db.tour &&
+    (a.startsWith("library-") ||
+      (a === "nav" && v === "connectors") ||
+      (a === "refresh" && page === "connectors") ||
+      (a === "launch" && db.connected))
+  )
+    return libraryAction(a, v, approved);
   if (db?.tour && a === "tour-search") {
     modal.close();
     reset("sessions");
@@ -897,7 +918,7 @@ async function act(a, v) {
     return popup(
       "<h2>Ready for your own workspace?</h2>" +
         note(
-          "Close this tour. Open Session Shelf 14 from Start. Disk tools there act on real files even while examples are visible.",
+          "Close this tour. Open Session Shelf 15 from Start. Disk tools there act on real files even while examples are visible.",
         ) +
         line(
           "Discover",
@@ -905,7 +926,7 @@ async function act(a, v) {
         ) +
         line(
           "Read",
-          "Choose Read sessions for one supported local profile. You can also import a copy of a JSONL transcript.",
+          "Open Connectors and select supported local profiles. You can also import a copy of a JSONL transcript.",
         ) +
         line(
           "Protect",
@@ -939,27 +960,6 @@ async function act(a, v) {
     return;
   }
   if (a === "helpPeer") return setupAction("setup-add", "", false);
-  if (a === "connect" && !approved)
-    return confirmAction(
-      "Read this profile?",
-      "This reads local messages from one selected source and replaces the current session view. No messages will be uploaded.",
-      a,
-      v,
-    );
-  if (a === "connect") {
-    const result = await api("import", {
-      folder: true,
-      native: true,
-      source: v,
-    });
-    if (result) {
-      set(result);
-      reset("sessions");
-    }
-    modal.close();
-    draw();
-    return;
-  }
   if (a === "refresh") {
     const first = !db;
     set(await api("load"));
@@ -1025,6 +1025,12 @@ async function act(a, v) {
         a === "full" ? "Text match" : "Similar meaning",
       ]),
     );
+    if (db.connected)
+      db.notice =
+        (db.notice || "").split("Message search ·")[0] +
+        "Message search · First 120,000 characters per conversation. " +
+        num(result.errors) +
+        " cards or records without searchable text, changed or skipped. Hidden items, copies and automations are excluded from results.";
     if (result.errors)
       toast(num(result.errors) + " records could not be read.");
   } else if (["launch", "course", "folder", "companion"].includes(a)) {
@@ -1126,9 +1132,9 @@ async function act(a, v) {
       return confirmAction(
         "Quarantine " + num(plan.files) + " files?",
         esc(cleanName(v)) +
-          " � " +
+          " · " +
           size(plan.bytes) +
-          " � sample paths below. Local content hashes are checked again before moving files. Changed files will be skipped.<br>" +
+          " · sample paths below. Local content hashes are checked again before moving files. Changed files will be skipped.<br>" +
           plan.paths.map(esc).join("<br>"),
         a,
         v,
@@ -1159,9 +1165,9 @@ async function act(a, v) {
         "<h2>Quarantine results</h2>" +
           note(
             care.stats.count +
-              " held � " +
+              " held · " +
               care.stats.skipped +
-              " skipped � " +
+              " skipped · " +
               care.stats.errors +
               " errors. Observed change in free space " +
               size(care.delta) +

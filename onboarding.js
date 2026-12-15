@@ -269,7 +269,11 @@ function setupView() {
                     " · " +
                     (x.capability === "transcripts"
                       ? "Transcript folder"
-                      : "Inventory only"),
+                      : x.tool === "T3" && x.profile === "Default"
+                        ? "Local threads"
+                        : x.tool === "Claude Desktop"
+                          ? "Local Code cards"
+                          : "Inventory only"),
                 ),
           )
           .join("") ||
@@ -386,8 +390,10 @@ function setupView() {
                     pref.indexText &&
                     r.device.id === local &&
                     !db.private &&
-                    x.capability === "transcripts"
-                    ? btn("connect", "Read sessions", x.id)
+                    (x.capability === "transcripts" ||
+                      x.tool === "Claude Desktop" ||
+                      (x.tool === "T3" && x.profile === "Default"))
+                    ? btn("nav", "Connectors", "connectors")
                     : "",
                 ),
               ),

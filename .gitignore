@@ -86,3 +86,15 @@
 !build14.py
 !test_onboarding.py
 !PREVIEW14.md
+
+!connectors.py
+!test_connectors.py
+!chat_export.py
+!test_chat_export.py
+!cli_resume.py
+!test_cli_resume.py
+!t3library.py
+!test_t3library.py
+!build15.py
+!PREVIEW15.md
+!library.js

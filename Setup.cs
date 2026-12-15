@@ -12,11 +12,11 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Session Shelf Setup")]
 [assembly: AssemblyProduct("Session Shelf")]
-[assembly: AssemblyFileVersion("14.0.0.0")]
+[assembly: AssemblyFileVersion("15.0.0.0")]
 
 internal static class Setup
 {
-    private const string AppName = "Session Shelf 14";
+    private const string AppName = "Session Shelf 15";
     private const string Executable = "SessionShelf.exe";
     private const string WebViewRequired = "Microsoft Edge WebView2 Runtime is required. Install the Evergreen Runtime, then click Install again.";
     private const string WebViewDownload = "https://developer.microsoft.com/microsoft-edge/webview2/#download-section";
@@ -70,8 +70,8 @@ internal static class Setup
     private static string Install(string root, string programs)
     {
         EnsureDirectory(root);
-        string destination = Path.Combine(root, "Preview14");
-        string staging = Path.Combine(root, ".preview14-" + Guid.NewGuid().ToString("N"));
+        string destination = Path.Combine(root, "Preview15");
+        string staging = Path.Combine(root, ".preview15-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(staging);
 
         try
@@ -90,7 +90,7 @@ internal static class Setup
 
             string app = Path.Combine(destination, Executable);
             EnsureDirectory(programs);
-            CreateShortcut(programs, AppName, app, "", "Open Session Shelf 14");
+            CreateShortcut(programs, AppName, app, "", "Open Session Shelf 15");
             CreateShortcut(programs, AppName + " Guided Tour", app, "--tour", "Open the Session Shelf guided tour");
             return app;
         }
@@ -291,7 +291,7 @@ internal static class Setup
             };
             status = new Label
             {
-                Text = @"Install location: %LOCALAPPDATA%\SessionShelf\Preview14",
+                Text = @"Install location: %LOCALAPPDATA%\SessionShelf\Preview15",
                 Bounds = new Rectangle(33, 148, 466, 96),
                 ForeColor = Color.FromArgb(59, 77, 90)
             };
@@ -346,11 +346,11 @@ internal static class Setup
                     return;
                 }
 
-                status.Text = "Installing Session Shelf 14…";
+                status.Text = "Installing Session Shelf 15…";
                 string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SessionShelf");
                 string programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
                 app = await System.Threading.Tasks.Task.Run(() => Install(root, programs));
-                status.Text = "Session Shelf 14 and its guided tour are ready in the Start menu.";
+                status.Text = "Session Shelf 15 and its guided tour are ready in the Start menu.";
                 primary.Text = "Open Session Shelf";
             }
             catch (Exception error)
