@@ -36,3 +36,5 @@
 !workspace.py
 !requirements.txt
 !test_workspace.py
+!connections.py
+!test_connections.py

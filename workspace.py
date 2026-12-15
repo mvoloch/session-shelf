@@ -8,6 +8,9 @@ import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 import cleanup
+import connections
+import sqlite3
+import hashlib
 import growth
 import native
 import projects
@@ -17,6 +20,11 @@ from vault import Vault
 
 HERE=Path(__file__).resolve().parent
 CATEGORIES=('Work','Personal','Infrastructure','Lab','Archive')
+
+
+def fold_title(value):
+    import re
+    return re.sub(r'[\W_]+',' ',value.casefold()).strip()
 
 
 def catalog(path):
@@ -95,6 +103,26 @@ class Workspace:
         self.notice=''
         self.review=None
 
+    def labels(self, rows, paths, edit=None):
+        path=self.base/'labels.sqlite'
+        cleanup.check(path)
+        if not edit and not path.exists():return
+        self.base.mkdir(parents=True,exist_ok=True)
+        def identity(i):
+            return hashlib.sha256(json.dumps([str(paths[i]),rows[i]['source'],rows[i]['id']]).encode()).hexdigest()
+        db=sqlite3.connect(path)
+        try:
+            with db:
+                db.execute("CREATE TABLE IF NOT EXISTS labels(id TEXT,field TEXT,value TEXT,PRIMARY KEY(id,field))")
+                if edit:
+                    i,key,val=edit
+                    db.execute("INSERT OR REPLACE INTO labels VALUES(?,?,?)",(identity(i),key,json.dumps(val)))
+                else:
+                    for i,row in enumerate(rows):
+                        for key,val in db.execute("SELECT field,value FROM labels WHERE id=?",(identity(i),)):
+                            if key in ('project','title','star','hidden'):row[key]=json.loads(val)
+        finally:db.close()
+
     def choose(self,folder=False,multiple=False,filters=()):
         import webview
         result=webview.windows[0].create_file_dialog(
@@ -113,6 +141,13 @@ class Workspace:
             rows=[dict(r) for r in self.records]
             dirs=projects.inspect(self.root,[])['projects'] if self.root else []
         self.version=uuid.uuid4().hex
+        connections.classify(rows)
+        names={d['name'] for d in dirs if len(d['name'])>=5}
+        for r in rows:
+            if r['project']!='Unassigned' or r.get('auto') or r.get('kind') in ('turn','archive'):continue
+            words=' '+fold_title(r['title'])+' '
+            guesses=[name for name in names if ' '+fold_title(name)+' ' in words]
+            if len(guesses)==1:r['suggestion']=guesses[0]
         self.rows=rows
         self.dirs=dirs
         self.topics=timeline.Timeline(rows)
@@ -152,7 +187,9 @@ class Workspace:
                 if type(val)!=bool:raise ValueError()
             elif not isinstance(val,str) or not val.strip() or len(val)>180:raise ValueError()
             if self.private:self.private.edit(i,key,val)
-            else:self.records[i][key]=val
+            else:
+                if not self.demo:self.labels(self.records,self.input_paths,(i,key,val))
+                self.records[i][key]=val
             return self._state()
         if action=='folder':
             d=self.dirs[a['index']]
@@ -190,7 +227,22 @@ class Workspace:
             return self.review
         if self.private:return self.private.action(action,a)
         if action=='import':
-            paths=self.choose(multiple=a['native'],filters=('Session files (*.jsonl)',))
+            if a.get('folder'):
+                roots=self.choose(True)
+                if not roots:return None
+                root=roots[0]
+                if not a['native'] or root==Path.home() or root==Path(root.anchor):raise ValueError()
+                paths=[]
+                for parent,dirs,files in os.walk(root,followlinks=False):
+                    dirs[:]=[d for d in dirs if d not in ('.git','node_modules','subagents') and not cleanup.linked((Path(parent)/d).lstat())]
+                    for filename in files:
+                        if filename.lower().endswith('.jsonl'):
+                            path=Path(parent)/filename
+                            cleanup.check(path)
+                            paths.append(path)
+                            if len(paths)>5000:raise ValueError('Choose a smaller folder')
+                if not paths:raise FileNotFoundError()
+            else:paths=self.choose(multiple=a['native'],filters=('Session files (*.jsonl)',))
             if not paths:return None
             rows=[];mapping={};skipped=0
             if a['native']:
@@ -203,6 +255,8 @@ class Workspace:
                     rows.append(r)
             else:rows=catalog(paths[0])
             if not rows:raise ValueError()
+            self.input_paths=mapping if a['native'] else [paths[0]]*len(rows)
+            self.labels(rows,self.input_paths)
             self.records=rows;self.sources=mapping;self.demo=False
             self.notice=f'{skipped} files skipped. Check session IDs and file format.' if skipped else ''
             return self._state()

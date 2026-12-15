@@ -780,3 +780,17 @@ a {
     display: none;
   }
 }
+
+.explain {
+  margin: 0 0 14px;
+  font-size: 13px;
+}
+.tabs {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.filters button {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

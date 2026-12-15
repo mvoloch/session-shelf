@@ -175,7 +175,7 @@ function set(data) {
         !r.auto &&
         !r.archived &&
         !r.hidden &&
-        !r.imported &&
+        !r.mirror &&
         !["archive", "turn"].includes(r.kind),
     )
     .filter((r) => {
@@ -184,17 +184,23 @@ function set(data) {
       seen.add(key);
       return true;
     });
-  groups = group(active, "project");
+  groups = group(active, "project").filter(([p]) => p !== "Unassigned");
   window.ready = true;
 }
 function row(r, reason = "") {
-  let info = [label(r.project), source(r.source), esc(reason)]
+  let info = [
+    r.project === "Unassigned" && r.suggestion
+      ? "Suggested · " + esc(r.suggestion)
+      : label(r.project),
+    r.kind === "turn" ? "Activity note" : source(r.source),
+    esc(reason),
+  ]
     .filter(Boolean)
     .join(" &nbsp;·&nbsp; ");
   const editable = !["archive", "turn"].includes(r.kind);
-  return `<div class="row">${mark(r.source)}${btn("detail", `<strong class="ellipsis" title="${esc(r.title)}">${label(r.title) || "Untitled"}</strong><small class="ellipsis">${info}</small>`, r.uid, "body")}
+  return `<div class="row">${filter === "Unassigned" && !related ? btn("assign", r.suggestion ? "Review" : "Assign", r.uid, "secondary") : mark(r.source)}${btn("detail", `<strong class="ellipsis" title="${esc(r.title)}">${label(r.title) || "Untitled"}</strong><small class="ellipsis">${info}</small>`, r.uid, "body")}
  ${r.running ? '<span class="tag live">Running</span>' : r.archived ? '<span class="tag">Archived</span>' : ""}<span class="meta" title="${date(r.time)}">${page === "timeline" && r.time ? new Date(r.time * 1000).toLocaleTimeString("en-US", { timeStyle: "short" }) : age(r.time)}</span>
- ${r.launch ? btn("launch", icon("arrow", 16), r.uid, "resume", "Resume session in original app") : ""}${editable ? btn("star", icon("star", 17, r.star), r.uid, "star" + (r.star ? " on" : ""), r.star ? "Remove favorite" : "Add favorite") : ""}</div>`;
+ ${r.launch ? btn("launch", icon("arrow", 16), r.uid, "resume", "Open in " + r.destination) : ""}${editable ? btn("star", icon("star", 17, r.star), r.uid, "star" + (r.star ? " on" : ""), r.star ? "Remove favorite" : "Add favorite") : ""}</div>`;
 }
 function list(rows) {
   let prev = "",
@@ -295,7 +301,7 @@ function home() {
     .join("");
   const recent =
     filter === "Favorites"
-      ? ordered.filter((r) => r.star && !r.hidden)
+      ? ordered.filter((r) => r.star && !r.hidden && !r.mirror)
       : filter === "Running"
         ? active.filter((r) => r.running)
         : active;
@@ -303,7 +309,7 @@ function home() {
     heading(
       "Overview",
       db.demo
-        ? "Sample workspace · Open your own sessions to get started."
+        ? "Example conversations · Open sessions to connect your files. Disk tools use real files."
         : "Pick up where you left off across your AI tools.",
       db.private
         ? btn(
@@ -314,6 +320,17 @@ function home() {
           )
         : btn("import", icon("add") + " Open sessions", "", "primary"),
     ) +
+    '<div class="filters">' +
+    btn(
+      "organize",
+      icon("projects") +
+        " Organize sessions · " +
+        num(active.filter((r) => r.project === "Unassigned").length),
+    ) +
+    btn("scanHome", icon("care") + " Scan for cleanup") +
+    btn("nav", "Review files", "review") +
+    btn("nav", "Backups", "vault") +
+    "</div>" +
     '<div class="cards">' +
     cards +
     '</div><div class="columns">' +
@@ -349,18 +366,33 @@ function sessions() {
   let rows = related
     ? [...related.keys()]
         .map((i) => db.rows[i])
-        .filter((r) => !r.hidden || related.get(r.uid) === "Selected")
+        .filter(
+          (r) =>
+            related.get(r.uid) === "Selected" ||
+            (!r.hidden &&
+              !r.mirror &&
+              !r.auto &&
+              !["turn", "archive"].includes(r.kind)),
+        )
     : filter === "Active"
       ? active
       : ordered.filter(
           (r) =>
             ({
-              Favorites: r.star,
-              Running: r.running,
-              Archived: r.archived || r.kind === "archive",
+              Favorites: r.star && !r.hidden && !r.mirror,
+              Running: r.running && !r.hidden && !r.mirror && !r.auto,
+              Archived: r.archived && !r.mirror && !r.auto && !r.hidden,
               Hidden: r.hidden,
               Automations: r.auto,
-              All: !r.hidden,
+              History:
+                !r.hidden &&
+                !r.auto &&
+                !r.mirror &&
+                !["turn", "archive"].includes(r.kind),
+              Notes: r.kind === "turn",
+              Copies: r.mirror,
+              Backups: r.kind === "archive",
+              Unassigned: active.includes(r) && r.project === "Unassigned",
             })[filter] && terms.every((w) => r.search.includes(w)),
         );
   rows = rows.filter(
@@ -382,7 +414,7 @@ function sessions() {
         ? "Follow a topic across tools. Similarity is a suggestion, not a confirmed link."
         : db.private
           ? "Search titles, projects, session IDs and recent messages."
-          : "Local changes last until you close the window or open another set.",
+          : "Open a conversation to read it or assign a project.",
       time
         ? btn("sort", reverse ? "Oldest first ↑" : "Newest first ↓")
         : db.private
@@ -391,9 +423,9 @@ function sessions() {
     ) +
     (time && !related && !q.value
       ? '<div class="filters">' +
-        db.topics
-          .slice(0, 5)
-          .map((s) => btn("topic", esc(s), s))
+        groups
+          .slice(0, 4)
+          .map(([s]) => btn("project", esc(s), s))
           .join("") +
         "</div>"
       : "") +
@@ -405,18 +437,52 @@ function sessions() {
       ? btn("full", "Search full text") + btn("semantic", "Find by meaning")
       : "") +
     "</div>" +
+    (related
+      ? ""
+      : '<p class="explain">' +
+        ({
+          Active:
+            "Open conversations only. History includes archived conversations.",
+          History:
+            "Conversations across all dates, including archived sessions.",
+          Notes:
+            "Individual excerpts from your activity log. These are not separate chats.",
+          Copies:
+            "Extra records of the same conversation. Keep them for reference.",
+          Backups: "Recovery records. Open Backups to restore files.",
+          Unassigned:
+            "Assign a project or review a name found in the title. Only your Shelf labels change.",
+          Automations:
+            "Background jobs and planning prompts created by AI tools.",
+          Hidden: "Items hidden in Shelf. Open one to bring it back.",
+        }[filter] || "") +
+        "</p>") +
     panel(
-      num(rows.length) + " " + (rows.length === 1 ? "session" : "sessions"),
+      num(rows.length) +
+        " " +
+        (related
+          ? "matches"
+          : {
+              Notes: "activity notes",
+              Copies: "linked copies",
+              Backups: "backup records",
+              Automations: "background tasks",
+              Unassigned: "to organize",
+            }[filter] || (rows.length === 1 ? "session" : "sessions")),
       (related
         ? ""
         : tabs([
             "Active",
-            "All",
+            "History",
+            "Unassigned",
             "Running",
             "Favorites",
             "Archived",
             "Hidden",
             "Automations",
+            "Notes",
+            "Copies",
+            "Backups",
           ])) + list(rows),
       related
         ? btn("reset", "Clear results")
@@ -453,7 +519,18 @@ function projects() {
     ) +
     panel(
       "By session",
-      group(ordered, "project").map(projectRow).join(""),
+      group(
+        ordered.filter(
+          (r) =>
+            !r.mirror &&
+            !r.auto &&
+            !r.hidden &&
+            !["archive", "turn"].includes(r.kind),
+        ),
+        "project",
+      )
+        .map(projectRow)
+        .join(""),
       "",
       true,
     ) +
@@ -522,11 +599,17 @@ function cleanup() {
   return (
     heading(
       "Cleanup",
-      db.expiry ? "Daily cleanup may discard quarantined files after seven days." : "Quarantined files stay available for recovery. Automatic expiration is off.",
+      db.expiry
+        ? "Daily cleanup may discard quarantined files after seven days."
+        : "Quarantined files stay available for recovery. Automatic expiration is off.",
       btn("scan", "Scan now", "", "primary"),
     ) +
     panel(
-      care?.time ? "Last scan · " + date(care.time) : "Cleanup groups",
+      care?.time
+        ? size(rows.reduce((n, [, x]) => n + x.ready, 0)) +
+            " eligible · " +
+            date(care.time)
+        : "Cleanup groups",
       rows
         .map(
           ([s, r]) =>
@@ -632,7 +715,7 @@ function draw() {
   $("foot").innerHTML =
     '<b><i class="dot pulse"></i>' +
     (db.demo ? "Sample data" : "Local workspace") +
-    "</b><small>Session Shelf · Preview 5</small>";
+    "</b><small>Session Shelf · Preview 6</small>";
   $("crumb").innerHTML =
     "<span>" +
     (Object.keys(names).indexOf(page) < 4 ? "Workspace" : "Maintenance") +
@@ -659,7 +742,7 @@ function popup(html) {
 function detail(r) {
   const edit = !["archive", "turn"].includes(r.kind);
   popup(
-    `<div class="flex">${mark(r.source)}${source(r.source)} · ${date(r.time)}</div><h2>${label(r.title)}</h2><p>${label(r.project)} · ${esc(r.id)}</p><div class="flex">${r.launch ? btn("launch", "Resume session ↗", r.uid, "primary") : ""}${btn("read", "Read session", r.uid)}${btn("related", "Related timeline", r.uid)}${btn("copy", "Copy ID", r.uid)}</div><pre id="text">${esc(r.last) || "No preview available."}</pre>${edit ? '<div class="flex">' + btn("title", "Edit title", r.uid) + btn("assign", "Change project", r.uid) + btn("hidden", r.hidden ? "Unhide" : "Hide", r.uid) + "</div><small>These edits only affect Session Shelf.</small>" : ""}${r.native ? '<section><h3>Original app</h3><div class="flex">' + btn("rename", "Rename in app", r.uid) + (r.archived || (r.time && !r.running && Date.now() / 1000 - r.time > 604800) ? btn("native", r.archived ? "Unarchive in app" : "Archive in app", r.uid) : "") + "</div></section>" : ""}`,
+    `<div class="flex">${mark(r.source)}${source(r.source)} · ${date(r.time)}</div><h2>${label(r.title)}</h2><p>${label(r.project)} · ${esc(r.id)}</p><div class="flex">${r.launch ? btn("launch", "Open in " + source(r.destination) + " ↗", r.uid, "primary") : ""}${btn("read", "Read session", r.uid)}${btn("related", "Related timeline", r.uid)}${btn("copy", "Copy ID", r.uid)}</div><pre id="text">${esc(r.last) || "No preview available."}</pre>${edit ? '<div class="flex">' + btn("title", "Edit title", r.uid) + btn("assign", "Change project", r.uid) + btn("hidden", r.hidden ? "Unhide" : "Hide", r.uid) + "</div><small>These edits only affect Session Shelf.</small>" : ""}${r.native ? '<section><h3>Original app</h3><div class="flex">' + btn("rename", "Rename in app", r.uid) + (r.archived || (r.time && !r.running && Date.now() / 1000 - r.time > 604800) ? btn("native", r.archived ? "Unarchive in app" : "Archive in app", r.uid) : "") + "</div></section>" : ""}`,
   );
 }
 function toast(s, wait = false) {
@@ -700,7 +783,7 @@ async function api(action, args = {}) {
 function reset(k) {
   page = k;
   origin = project = q.value = "";
-  filter = k === "timeline" ? "All" : "Active";
+  filter = "Active";
   related = null;
   limit = 45;
   $("scroll").scrollTop = 0;
@@ -725,6 +808,10 @@ async function act(a, v) {
     value = $("value")?.value,
     approved = a.startsWith("yes-");
   if (approved) a = a.slice(4);
+  if (a === "pick") {
+    $("value").value = v;
+    return;
+  }
   if (a === "close") return modal.close();
   if (a === "refresh") {
     set(await api("load"));
@@ -733,7 +820,14 @@ async function act(a, v) {
     care = null;
     if (page === "care") care = await api("care");
   } else if (!db) return;
-  else if (a === "nav" || a === "reset" || a === "all") {
+  else if (a === "organize") {
+    reset("sessions");
+    filter = "Unassigned";
+  } else if (a === "scanHome") {
+    const scan = await api("cleanup", { op: "scan", group: null });
+    reset("care");
+    care = scan;
+  } else if (a === "nav" || a === "reset" || a === "all") {
     const previous = filter;
     reset(a === "all" ? "sessions" : a === "reset" ? page : v);
     if (a === "all") filter = previous;
@@ -744,9 +838,9 @@ async function act(a, v) {
     filter = v;
     limit = 45;
   } else if (a === "project") {
-    reset("sessions");
+    reset(page === "timeline" ? "timeline" : "sessions");
     project = v;
-    filter = "All";
+    filter = "History";
   } else if (a === "topic") {
     reset("timeline");
     q.value = v;
@@ -798,8 +892,22 @@ async function act(a, v) {
         '</h2><input class="field" id="value" maxlength="' +
         (a === "rename" ? 120 : 180) +
         '" value="' +
-        esc(a === "assign" ? r.project : r.title) +
+        esc(
+          a === "assign"
+            ? r.project === "Unassigned"
+              ? r.suggestion || ""
+              : r.project
+            : r.title,
+        ) +
         '">' +
+        (a === "assign"
+          ? '<div class="filters">' +
+            groups
+              .slice(0, 6)
+              .map(([name]) => btn("pick", esc(name), name))
+              .join("") +
+            "</div>"
+          : "") +
         btn("yes-" + a, "Save changes", v, "primary"),
     );
   } else if (["star", "hidden", "title", "assign"].includes(a)) {
@@ -823,12 +931,13 @@ async function act(a, v) {
     related = null;
   } else if (a === "import")
     return popup(
-      '<h2>Open sessions</h2><p>Replace this view with local files. Unsaved labels and favorites will be lost.</p><div class="flex">' +
-        btn("files", "Claude or Codex files", "", "primary") +
+      '<h2>Connect your sessions</h2><p>Choose one account at a time. Open a folder of Claude Code or Codex transcripts, individual files, or an exported catalog.</p><pre>Claude Code    %USERPROFILE%\\.claude\\projects\nCodex          %USERPROFILE%\\.codex\\sessions</pre><p>Folder scans read up to 5,000 JSONL files. This replaces the current view. Original files stay untouched.</p><div class="flex">' +
+        btn("directory", "Choose folder", "", "primary") +
+        btn("files", "Select files") +
         btn("catalog", "JSONL catalog") +
         "</div>",
     );
-  else if (["files", "catalog", "root", "new"].includes(a)) {
+  else if (["directory", "files", "catalog", "root", "new"].includes(a)) {
     if (a === "root" && !approved)
       return confirmAction(
         "Set project folder?",
@@ -848,10 +957,13 @@ async function act(a, v) {
       ? api("project", { name: value, category: $("category").value })
       : a === "root"
         ? api(a)
-        : api("import", { native: a === "files" }));
+        : api("import", {
+            native: a !== "catalog",
+            folder: a === "directory",
+          }));
     if (result) {
       set(result);
-      if (["files", "catalog"].includes(a)) reset("sessions");
+      if (["directory", "files", "catalog"].includes(a)) reset("sessions");
     }
   } else if (a === "storage" || a === "measure")
     db.disk = (await api(a)) || db.disk;
@@ -955,7 +1067,18 @@ q.oninput = () => {
     origin = project = "";
   }
   related = null;
-  filter = "All";
+  if (
+    ![
+      "Notes",
+      "Automations",
+      "Copies",
+      "Hidden",
+      "Archived",
+      "Unassigned",
+      "Backups",
+    ].includes(filter)
+  )
+    filter = q.value ? "History" : "Active";
   limit = 45;
   $("scroll").scrollTop = 0;
   draw();

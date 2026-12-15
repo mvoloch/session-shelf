@@ -1,8 +1,15 @@
 # Session Shelf
 
-Find a conversation, follow a topic across tools and see what is taking up disk space. Preview 5 is a local Windows desktop app with an English interface.
+Find a conversation, follow a topic across tools and see what is taking up disk space. Preview 6 is a local Windows desktop app with an English interface.
 
-## Run the preview
+## Windows quick start
+
+1. Extract the entire Windows ZIP into a new folder. Keep the _internal folder next to SessionShelf.exe. This unsigned preview requires Windows 11 x64 and Edge WebView2. No Python installation is required for the Windows ZIP.
+2. Launch SessionShelf.exe and choose **Open sessions** then **Choose folder**. Use your own Claude Code projects folder or Codex sessions folder. The dialog shows typical locations. Choose one account at a time. The scan reads JSONL files recursively, up to 5,000 files. You can select individual files or a catalog instead. Reopen the source on each start.
+3. Use **Organize sessions** to assign a local project. Confirm any suggested name before saving. **History** includes archived conversations. Technical prompts and duplicate records have separate views. The portable build reads exports and local files. Opening live T3 or provider windows requires an integration and is unavailable on imported data.
+4. **Scan for cleanup** measures the computer even if you are viewing examples. Review eligible groups and choose **Quarantine** only for groups you understand. **Restore** recovers a group. The portable defaults do not schedule deletion.
+
+## Run from source
 
 Use Windows 11 with Microsoft Edge WebView2 and Python 3.12 or newer. Extract the package into a new folder. Run these commands in PowerShell from that folder.
 
@@ -14,7 +21,7 @@ Start with the fictional workspace. Press Ctrl+K and search for **release**. Ope
 
 ## Find your work
 
-Overview lists active conversations by last recorded activity. Sessions supports project and source filters. All excludes hidden items. Open Hidden to bring one back. Imported records cannot claim a live connection. Labels, project assignments and favorites in this portable preview last only for the current dataset in this window. Refresh updates disk readings but does not reimport files.
+Overview lists active conversations by last recorded activity. Sessions supports project and source filters. History excludes hidden items. Open Hidden to bring one back. Imported records cannot claim a live connection. The portable build saves edits to ~/.session-shelf/labels.sqlite, keyed by input path, provider and session ID. Treat these unencrypted labels as private. Moving the input file changes its identity. Refresh updates disk readings but does not reimport files.
 
 Timeline groups sessions by local day. Dates describe session records, not individual messages. Catalogs may supply a last request excerpt in last and a parent session ID in parent. Explicit links require unique IDs from the same source. Similar results use at least two shared terms and a weighted Jaccard score of at least 0.18 on titles and available request excerpts. Suggestions can miss synonyms or be wrong. Opening a match shows the available preview, up to 120,000 characters.
 
