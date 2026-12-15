@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 import cleanup
 import connections
+import discovery
 import sqlite3
 import hashlib
 import growth
@@ -163,6 +164,13 @@ class Workspace:
         return response
 
     def _dispatch(self,action,a):
+        if action=='devices':
+            return discovery.inventory()
+        if action=='discover':
+            discovery.save_report(discovery.inspect())
+            return discovery.inventory()
+        if action=='scope':
+            return discovery.configure(a['choices'])
         if action=='load':
             if self.private:self.private.reload()
             return self._state()
@@ -228,12 +236,24 @@ class Workspace:
         if self.private:return self.private.action(action,a)
         if action=='import':
             if a.get('folder'):
-                roots=self.choose(True)
+                if 'source' in a:
+                    state=discovery.inventory()
+                    scope=state['plan']['devices'].get(state['local'],{})
+                    if a['source'] not in scope.get('sources',[]):raise ValueError()
+                    fresh=discovery.inspect()
+                    roots=[Path(x['path']) for x in fresh['sources']
+                           if x['id']==a['source'] and x['status']=='detected'
+                           and x['capability']=='transcripts']
+                    if len(roots)!=1:raise ValueError()
+                else:roots=self.choose(True)
                 if not roots:return None
                 root=roots[0]
                 if not a['native'] or root==Path.home() or root==Path(root.anchor):raise ValueError()
+                cleanup.check(root)
                 paths=[]
-                for parent,dirs,files in os.walk(root,followlinks=False):
+                def fail_walk(error):
+                    raise error
+                for parent,dirs,files in os.walk(root,followlinks=False,onerror=fail_walk):
                     dirs[:]=[d for d in dirs if d not in ('.git','node_modules','subagents') and not cleanup.linked((Path(parent)/d).lstat())]
                     for filename in files:
                         if filename.lower().endswith('.jsonl'):

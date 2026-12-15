@@ -39,3 +39,10 @@
 !connections.py
 !test_connections.py
 !PROTOTYPE.md
+!discovery.py
+!sources.py
+!volumes.py
+!test_discovery.py
+!test_sources.py
+!test_volumes.py
+!DISCOVERY.md

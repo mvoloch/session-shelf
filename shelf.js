@@ -11,6 +11,7 @@ const esc = (x) =>
 const fold = (x) => x.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
 const names = {
   home: "Overview",
+  discovery: "Discovery",
   sessions: "Sessions",
   timeline: "Timeline",
   projects: "Projects",
@@ -20,6 +21,7 @@ const names = {
   vault: "Backups",
 };
 const paths = {
+  discovery: "M2 3h20v13H2zM8 21h8M12 16v5M6 12l4-4 3 3 4-4",
   home: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
   sessions:
     "M21 14a4 4 0 0 1-4 4H9l-6 4V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4zM8 9h8M8 13h5",
@@ -322,6 +324,12 @@ function home() {
     ) +
     '<div class="filters">' +
     btn(
+      "nav",
+      icon("discovery") + " Discover devices",
+      "discovery",
+      db.demo ? "primary" : "secondary",
+    ) +
+    btn(
       "organize",
       icon("projects") +
         " Organize sessions · " +
@@ -418,7 +426,7 @@ function sessions() {
       time
         ? btn("sort", reverse ? "Oldest first ↑" : "Newest first ↓")
         : db.private
-          ? btn("gb4", "Open GB4 ↗")
+          ? btn("companion", "Open remote dashboard ↗")
           : btn("import", "Open sessions", "", "primary"),
     ) +
     (time && !related && !q.value
@@ -695,9 +703,9 @@ function draw() {
     );
   $("nav").innerHTML =
     "<h4>Workspace</h4>" +
-    Object.keys(names).slice(0, 4).map(nav).join("") +
+    Object.keys(names).slice(0, 5).map(nav).join("") +
     "<h4>Maintenance</h4>" +
-    Object.keys(names).slice(4).map(nav).join("");
+    Object.keys(names).slice(5).map(nav).join("");
   $("shortcuts").innerHTML =
     "<h4>Quick access</h4>" +
     groups
@@ -715,16 +723,17 @@ function draw() {
   $("foot").innerHTML =
     '<b><i class="dot pulse"></i>' +
     (db.demo ? "Sample data" : "Local workspace") +
-    "</b><small>Session Shelf · Preview 6</small>";
+    "</b><small>Session Shelf · Preview 7</small>";
   $("crumb").innerHTML =
     "<span>" +
-    (Object.keys(names).indexOf(page) < 4 ? "Workspace" : "Maintenance") +
+    (Object.keys(names).indexOf(page) < 5 ? "Workspace" : "Maintenance") +
     " &nbsp; / </span>" +
     names[page];
   $("content").innerHTML =
     (db.notice ? '<div class="notice">' + esc(db.notice) + "</div>" : "") +
     {
       home,
+      discovery: discoveryView,
       sessions,
       timeline: sessions,
       storage,
@@ -813,6 +822,47 @@ async function act(a, v) {
     return;
   }
   if (a === "close") return modal.close();
+  if (a === "refresh" && page === "discovery") return showDiscovery("devices");
+  if (a === "nav" && v === "discovery") return showDiscovery("devices");
+  if (a === "discover" || a === "devices") return showDiscovery(a);
+  if (a === "stage") {
+    stage = Number(v);
+    $("scroll").scrollTop = 0;
+    draw();
+    return;
+  }
+  if (a === "helpPeer")
+    return popup(
+      "<h2>Add a computer</h2><p>From the source folder on this computer, run the command below with a trusted Linux SSH alias. The host key must already be verified.</p><pre>python -B discovery.py scan --peer ALIAS</pre><p>Only storage and source metadata return here. No service is installed. Close this dialog and choose Reload reports.</p>",
+    );
+  if (a === "saveScope") {
+    devices = await api("scope", { choices: selection });
+    stage = 3;
+    draw();
+    toast("Discovery plan saved locally.");
+    return;
+  }
+  if (a === "connect" && !approved)
+    return confirmAction(
+      "Read this profile?",
+      "This reads local messages from one selected source and replaces the current session view. No messages will be uploaded.",
+      a,
+      v,
+    );
+  if (a === "connect") {
+    const result = await api("import", {
+      folder: true,
+      native: true,
+      source: v,
+    });
+    if (result) {
+      set(result);
+      reset("sessions");
+    }
+    modal.close();
+    draw();
+    return;
+  }
   if (a === "refresh") {
     set(await api("load"));
     related = null;
@@ -878,7 +928,7 @@ async function act(a, v) {
     );
     if (result.errors)
       toast(num(result.errors) + " records could not be read.");
-  } else if (["launch", "course", "folder", "gb4"].includes(a)) {
+  } else if (["launch", "course", "folder", "companion"].includes(a)) {
     if (!(await api(a, { uid: a === "launch" ? uid : undefined, index: uid })))
       throw Error("Unavailable");
   } else if (["title", "assign", "rename"].includes(a) && !approved) {
@@ -1093,3 +1143,218 @@ document.addEventListener("change", (e) => {
 $("glass").innerHTML = icon("search");
 $("refresh").innerHTML = icon("refresh");
 window.addEventListener("pywebviewready", () => act("refresh").catch(fail));
+
+let devices,
+  selection,
+  stage = 0;
+const stages = ["Computers", "Storage", "Tools & profiles", "Review"];
+async function showDiscovery(action) {
+  devices = await api(action);
+  selection = {};
+  for (const r of devices.reports) {
+    let id = r.device.id,
+      prev = devices.plan.devices[id];
+    if (!prev) continue;
+    selection[id] = { captured: r.captured };
+    for (const k of ["volumes", "sources"])
+      selection[id][k] = r[k]
+        .filter((i) => i.status !== "unavailable" && prev[k].includes(i.id))
+        .map((i) => i.id);
+  }
+  reset("discovery");
+  stage = 0;
+  draw();
+}
+function scopeItem(r, k, x, main, detail) {
+  const id = r.device.id,
+    checked =
+      k === "device" ? !!selection[id] : selection[id][k].includes(x.id);
+  const blocked = x.status === "unavailable";
+  return `<label class="row choose"><input type="checkbox" data-device="${esc(id)}" data-bucket="${k}" value="${esc(x.id)}" ${checked ? "checked" : ""} ${blocked ? "disabled" : ""}><span class="body"><strong>${main}</strong><small>${detail}</small></span><span class="tag ${blocked ? "" : "live"}">${esc(x.status)}</span></label>`;
+}
+document.addEventListener("change", (e) => {
+  const box = e.target,
+    k = box.dataset.bucket,
+    id = box.dataset.device;
+  if (!k || page !== "discovery") return;
+  if (k === "device") {
+    if (box.checked)
+      selection[id] = {
+        captured: devices.reports.find((r) => r.device.id === id).captured,
+        volumes: [],
+        sources: [],
+      };
+    else delete selection[id];
+  } else {
+    const ids = new Set(selection[id][k]);
+    if (box.checked) ids.add(box.value);
+    else ids.delete(box.value);
+    selection[id][k] = [...ids];
+  }
+  draw();
+});
+function discoveryView() {
+  const { reports, local, plan, errors } = devices;
+  const chosen = reports.filter((r) => selection[r.device.id]),
+    saved =
+      Object.keys(selection).length === Object.keys(plan.devices).length &&
+      Object.entries(selection).every(([id, current]) => {
+        const prev = plan.devices[id];
+        return (
+          prev &&
+          prev.captured === current.captured &&
+          ["volumes", "sources"].every(
+            (k) =>
+              current[k].length === prev[k].length &&
+              current[k].every((v) => prev[k].includes(v)),
+          )
+        );
+      });
+  const next = () =>
+    stage < 3
+      ? btn(
+          "stage",
+          "Next · " + stages[stage + 1] + " " + icon("arrow", 15),
+          stage + 1,
+          "primary",
+        )
+      : saved
+        ? '<span class="tag live">Saved on this computer</span>'
+        : btn("saveScope", "Save plan", "", "primary");
+  const controls = () =>
+    `<div class="between discoveryActions"><div class="flex">${stage ? btn("stage", "Back", stage - 1) : btn("helpPeer", "Add a computer") + btn("devices", "Reload reports")}</div>${chosen.length ? next() : ""}</div>`;
+  let html = heading(
+    "Discovery",
+    "Choose what to inspect. Discovery reads metadata only.",
+    btn("discover", icon("refresh") + " Scan this computer", "", "primary"),
+  );
+  html +=
+    '<div class="filters">' +
+    stages
+      .map((s, i) =>
+        i && !chosen.length
+          ? '<span class="tag">' + (i + 1) + " · " + s + "</span>"
+          : btn(
+              "stage",
+              i + 1 + " · " + s,
+              i,
+              i === stage ? "primary" : "secondary",
+            ),
+      )
+      .join("") +
+    "</div>";
+  for (const error of errors)
+    html += '<p class="notice">' + esc(error) + "</p>";
+  if (!stage) {
+    html += panel(
+      "Choose computers",
+      reports
+        .map((r) => {
+          let here = r.device.id === local;
+          return scopeItem(
+            r,
+            "device",
+            {
+              id: r.device.id,
+              status: here ? "This computer" : "Remote snapshot",
+            },
+            esc(r.device.name) + " · " + esc(r.device.system),
+            date(r.captured) +
+              " · " +
+              r.volumes.length +
+              " volumes · " +
+              r.sources.length +
+              " source paths · " +
+              r.issues.length +
+              (r.issues.length === 1 ? " issue" : " issues"),
+          );
+        })
+        .join("") ||
+        empty(
+          "Start with this computer",
+          "Scan mounted volumes and known application paths. Only metadata is saved locally.",
+        ),
+    );
+    html +=
+      "<p>Remote reports show the last scan, not a live connection. Scanning or reloading resets unsaved choices.</p>";
+    for (const r of reports)
+      if (r.issues.length)
+        html += `<details><summary>${esc(r.device.name)} · ${r.issues.length} coverage warning${r.issues.length === 1 ? "" : "s"}</summary>${r.issues.map((x) => "<p>" + esc(x) + "</p>").join("")}</details>`;
+  } else if (stage === 3) {
+    html +=
+      '<p class="notice">Report only. Saving replaces the previous scope. This does not change existing jobs, authorize cleanup or enable backups.</p>';
+  } else
+    html +=
+      '<p class="explain">' +
+      (stage === 1
+        ? "Capacity is measured on fixed volumes only. Listed drives have not been scanned for files."
+        : "Paths are clues, not verified sign-ins. Select any combination. Inventory-only tools do not support transcript imports.") +
+      "</p>";
+  html += controls();
+  if (stage)
+    for (const r of chosen) {
+      const d = r.device,
+        set = selection[d.id];
+      let body = "";
+      if (stage === 1)
+        body = r.volumes
+          .map((x) =>
+            scopeItem(
+              r,
+              "volumes",
+              x,
+              esc(x.mount),
+              esc(x.kind) +
+                (x.total != null && x.status === "measured"
+                  ? " · " + size(x.free) + " free of " + size(x.total)
+                  : " · capacity not measured") +
+                (x.aliases.length
+                  ? " · Also mounted at " + esc(x.aliases.join(", "))
+                  : ""),
+            ),
+          )
+          .join("");
+      if (stage === 2)
+        body = r.sources
+          .map((x) =>
+            scopeItem(
+              r,
+              "sources",
+              x,
+              esc(x.tool) + " · " + esc(x.profile),
+              esc(x.path) +
+                " · " +
+                (x.capability === "inventory"
+                  ? "Inventory only"
+                  : "Transcript folder"),
+            ),
+          )
+          .join("");
+      if (stage === 3)
+        for (const k of ["volumes", "sources"])
+          for (const x of r[k])
+            if (set[k].includes(x.id)) {
+              const connect =
+                saved &&
+                d.id === local &&
+                !db.private &&
+                x.capability === "transcripts";
+              body += `<div class="row"><span class="badgeIcon">${icon(k === "volumes" ? "storage" : "sessions")}</span><span class="body">${esc(x.mount || x.tool + " · " + x.profile)}<small>${esc(x.path || x.kind)}</small></span>${connect ? btn("connect", "Read sessions", x.id) : ""}</div>`;
+            }
+      html +=
+        "<section>" +
+        panel(
+          esc(d.name),
+          body || empty("Nothing selected or available here"),
+          "<small>" +
+            set.volumes.length +
+            " volumes · " +
+            set.sources.length +
+            (set.sources.length === 1
+              ? " source selected</small>"
+              : " sources selected</small>"),
+        ) +
+        "</section>";
+    }
+  return html + (stage && chosen.length ? controls() : "");
+}

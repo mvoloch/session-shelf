@@ -2,9 +2,9 @@
 
 [Prototype acceptance plan](PROTOTYPE.md) covers proposed workflows, safety checks and release criteria.
 
-Find a conversation, follow a topic across tools and see what is taking up disk space. Preview 6 is a local Windows desktop app with an English interface.
+Find a conversation, follow a topic across tools and see what is taking up disk space. Preview 7 adds [Discovery](DISCOVERY.md) for Windows and Linux storage and AI tool metadata. Use the source setup below for this preview.
 
-## Windows quick start
+## Windows quick start for the earlier Preview 6 package
 
 1. Extract the entire Windows ZIP into a new folder. Keep the _internal folder next to SessionShelf.exe. This unsigned preview requires Windows 11 x64 and Edge WebView2. No Python installation is required for the Windows ZIP.
 2. Launch SessionShelf.exe and choose **Open sessions** then **Choose folder**. Use your own Claude Code projects folder or Codex sessions folder. The dialog shows typical locations. Choose one account at a time. The scan reads JSONL files recursively, up to 5,000 files. You can select individual files or a catalog instead. Reopen the source on each start.

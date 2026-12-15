@@ -794,3 +794,31 @@ a {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.choose {
+  cursor: pointer;
+}
+.choose input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+}
+.choose .body,
+section .body,
+details {
+  overflow-wrap: anywhere;
+}
+.choose:has(:disabled) {
+  color: var(--muted);
+  cursor: default;
+}
+.discoveryActions,
+details {
+  margin: 16px 0;
+}
+details summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+details p {
+  font-size: 12px;
+}
