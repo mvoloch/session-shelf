@@ -90,9 +90,10 @@ def source(home, name, relative):
             break
     return p
 
-def scan(home, protected, now):
+def scan(home, protected, now, only=None):
     rows, picks = {}, []
     for name, rule in {**RULES, **{k:(v,None,0) for k,v in WATCH.items()}}.items():
+        if only is not None and name != only:continue
         sub, kind, age = rule
         root = home/sub
         try:

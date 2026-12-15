@@ -419,6 +419,118 @@ function diskFindings(report) {
     partial: !!(errors || skipped || report?.limited),
   };
 }
+function dailyReport(d) {
+  const l = d.last;
+  if (!l) return "";
+  return esc(
+    [
+      l.date,
+      l.chats != null ? "Archived in Shelf · " + l.chats : "",
+      l.files != null ? "Quarantined · " + l.files : "",
+    ]
+      .filter(Boolean)
+      .join("   /   "),
+  );
+}
+function dailyEntry() {
+  const d = db.daily;
+  if (!d || db.tour) return "";
+  const on = d.chats || d.group;
+  const label = d.error
+    ? "Check settings"
+    : !on
+      ? "Off"
+      : d.paused
+        ? "Paused"
+        : d.chats && !d.matches
+          ? "Waiting for profiles"
+          : "On";
+  return (
+    '<div class="advice"><div><b>Daily care · ' +
+    label +
+    "</b><small>" +
+    (d.error
+      ? "Refresh to check your routine."
+      : dailyReport(d) ||
+        "Keep older chats out of the way and manage temporary files.") +
+    "</small></div>" +
+    btn("daily-open", on ? "Manage" : "Set up") +
+    "</div>"
+  );
+}
+function dailyDialog(message = "") {
+  const d = db.daily;
+  if (d.error)
+    return popup(
+      "<h2>Daily care unavailable</h2><p>Refresh and check your settings before trying again.</p>",
+    );
+  const on = d.chats || d.group;
+  const options = d.groups
+    .map(
+      (g) =>
+        '<option value="' +
+        esc(g) +
+        '" ' +
+        (g === d.group ? "selected" : "") +
+        ">" +
+        cleanName(g) +
+        " · " +
+        size(care?.rows?.[g]?.ready || 0) +
+        " found</option>",
+    )
+    .join("");
+  popup(
+    "<h2>Daily care</h2><p>Runs once a day when you open or refresh Shelf. Chat organization waits for the same profiles to connect. Nothing runs while Shelf is closed.</p>" +
+      (message ? '<p role="status"><b>' + esc(message) + "</b></p>" : "") +
+      (d.paused
+        ? "<p>Paused in Activity. Resume there to run daily care.</p>"
+        : "") +
+      (d.last
+        ? '<div class="advice"><div><b>Last run</b><small>' +
+          dailyReport(d) +
+          "</small></div>" +
+          (d.last.batch && d.last.batch === db.batch.undo
+            ? btn("ops-undo", "Undo chat archive")
+            : "") +
+          "</div>"
+        : "") +
+      '<div class="dailyChoice"><b>Organize conversations</b>' +
+      (d.available
+        ? '<label><input type="checkbox" id="dailyChats" ' +
+          (d.matches ? "checked" : "") +
+          "> Archive chats inactive for more than " +
+          num(db.dailyDays) +
+          " days in Shelf</label><small>Up to 50 supported cards each day. " +
+          num(db.dailyCount) +
+          " eligible now. Find them in Archived. Your original apps stay unchanged.</small>"
+        : "<p>Connect a live chat profile from Home to enable this.</p>") +
+      (d.chats && !d.matches
+        ? "<p>Connect your original profiles to continue. Saving here replaces the previous selection.</p>"
+        : "") +
+      '</div><div class="dailyChoice"><b>Clean up temporary files</b>' +
+      (db.private
+        ? "<p>This workspace manages cleanup separately. Review results in Clean up.</p>"
+        : options
+          ? '<label>Move old files to quarantine<select id="dailyGroup"><option value="">Keep files in place</option>' +
+            options +
+            "</select></label><small>Only matching files at least 7 days old in one folder. Up to 100 files and 64 MiB. Estimates may be partial. Restore in Clean up. No permanent deletion.</small>"
+          : "<p>No eligible folders available. Check protection and retention settings in Clean up.</p>") +
+      (d.group && !d.groups.includes(d.group)
+        ? "<p>Unavailable or protected · " + cleanName(d.group) + "</p>"
+        : "") +
+      "</div>" +
+      (on
+        ? "<p>Turning off stops future runs. Undo or restore separately.</p>"
+        : "") +
+      '<div class="dailyButtons">' +
+      btn("close", "Cancel") +
+      (on ? btn("daily-off", "Turn off") : "") +
+      (!d.paused && (d.available || options)
+        ? btn("daily-save", "Save and run now", "", "primary")
+        : "") +
+      "</div>",
+  );
+}
 function workspaceCheck() {
   const { ready, stored, total, partial } = diskFindings(care);
   const b = db.batch;
@@ -559,7 +671,9 @@ function workspaceCheck() {
       : "Known folders") +
     " · " +
     (db.demo ? "No chats connected" : "Loaded chats only") +
-    " · Check only</small></section>"
+    " · Check only</small>" +
+    dailyEntry() +
+    "</section>"
   );
 }
 function mainTasks() {
@@ -1801,7 +1915,7 @@ function draw() {
       : db.demo
         ? "No chats connected"
         : "Local workspace") +
-    "</b><small>Session Shelf · Preview 24</small>";
+    "</b><small>Session Shelf · Preview 25</small>";
   $("crumb").innerHTML =
     ([
       "vault",
@@ -2016,6 +2130,31 @@ function confirmAction(title, description, a, v) {
 
 async function act(a, v) {
   if (busy) return;
+  if (a === "daily-open") return dailyDialog();
+  if (a === "daily-save" || a === "daily-off") {
+    const chats = !!$("dailyChats")?.checked,
+      group = $("dailyGroup")?.value || null;
+    const off = a === "daily-off";
+    if (!off && !chats && !group)
+      return dailyDialog("Select a chat or file routine first.");
+    set(
+      await api("daily", {
+        mode: off ? "off" : "save",
+        chats,
+        group,
+        revision: db.daily.revision,
+      }),
+    );
+    try {
+      care = await api("checkup");
+    } catch {
+      care = null;
+    }
+    draw();
+    return dailyDialog(
+      off ? "Daily care is off." : "Settings saved. Check the results below.",
+    );
+  }
   if (a === "exit-examples") toolsVisible = false;
   if (a === "try-examples" || a === "exit-examples") {
     const result = await api(a);
@@ -2160,7 +2299,7 @@ async function act(a, v) {
         note(
           examplesOpen
             ? "Exit examples to return to your own workspace."
-            : "Open Session Shelf 24 from Start to connect your own apps.",
+            : "Open Session Shelf 25 from Start to connect your own apps.",
         ) +
         line(
           "Discover",

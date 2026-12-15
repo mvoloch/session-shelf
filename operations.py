@@ -44,6 +44,12 @@ def dispatch(w, action, a):
                    or old.keys[i] != w.ledger.keys[i] or old.offers.get(i) != w.ledger.offers.get(i)
                    or (i in old.archive) != (i in w.ledger.archive) for i in ids):
                 raise ValueError('Refresh the workspace')
+        if 'dailyScope' in a:
+            import daily
+            days = max(7, setup_ui.preferences().get('retentionDays', 7))
+            if (days < a['days'] or daily.scope(w) != a['dailyScope'] or jobs.settings()['paused']
+                    or not set(ids).issubset(daily.candidates(w, days))):
+                raise ValueError('Daily selection changed')
         with jobs.record('Organize in Shelf') as event:
             w.ledger.apply(a['mode'], ids, w.rows)
             event.update(mode=a['mode'], count=len(ids))

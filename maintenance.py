@@ -91,10 +91,17 @@ def _candidate(home, pick):
         return _proof(stream, info)
 
 
-def preview(home: Path, base: Path, group: str) -> dict:
+def preview(home: Path, base: Path, group: str, *, daily=False) -> dict:
     """Read and fingerprint eligible files without writing to the source."""
     rule = _scope(home, base, group)
-    _, scanned = cleanup.scan(home, _protected(base), time.time())
+    if daily:
+        rows, scanned = cleanup.scan(home, _protected(base), time.time(), only=group)
+        if group not in rows or rows[group]['errors'] or rows[group]['skip']:
+            raise ValueError('Incomplete scan')
+        if len(scanned) > 100 or sum(p[2][2] for p in scanned) > 64 * 1024**2:
+            raise ValueError('Review large groups manually')
+    else:
+        _, scanned = cleanup.scan(home, _protected(base), time.time())
     picks = []
     for pick in scanned:
         if pick[0] != group:
@@ -102,6 +109,7 @@ def preview(home: Path, base: Path, group: str) -> dict:
         try:
             stamp = _candidate(home, pick)
         except (OSError, ValueError):
+            if daily:raise
             continue
         if len(picks) >= _MAX_FILES:
             raise ValueError('The group exceeds the preview limit.')
@@ -156,7 +164,7 @@ def _held(box, rows):
     return errors
 
 
-def apply(home: Path, base: Path, group: str, token: str) -> dict:
+def apply(home: Path, base: Path, group: str, token: str, *, daily=False) -> dict:
     """Quarantine only candidates covered by a matching, unexpired preview."""
     rule = _scope(home, base, group)
     plan = _consume(home, base, group, rule, token)
@@ -167,7 +175,13 @@ def apply(home: Path, base: Path, group: str, token: str) -> dict:
         history = cleanup.read_json(history_path, [])
         if not isinstance(history, list):
             raise ValueError('Cleanup history is invalid.')
-        rows, candidates = cleanup.scan(home, protected, now)
+        if daily:
+            rows, candidates = cleanup.scan(home, protected, now, only=group)
+            if (group not in rows or rows[group]['errors'] or rows[group]['skip']
+                    or (base/'retention.json').exists()):
+                raise ValueError('Review required')
+        else:
+            rows, candidates = cleanup.scan(home, protected, now)
         eligible = {pick for pick in candidates if pick[0] == group}
         box = base / 'quarantine'
         cleanup.check(box)

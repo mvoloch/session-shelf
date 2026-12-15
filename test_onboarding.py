@@ -110,7 +110,7 @@ class OnboardingTest(unittest.TestCase):
             page.wait_for_function('!busy')
         self.assertFalse(page.locator('nav').is_visible())
         click('try-examples')
-        for action in ['quick-options','connector-open','cleanup','ops','quick-open','checkup','inspect-quarantine']:
+        for action in ['quick-options','connector-open','cleanup','ops','quick-open','daily','checkup','inspect-quarantine']:
             self.assertFalse(bridge.call(action, {})['ok'])
         click('exit-examples')
         page.locator('#topic').fill('decision')
@@ -171,6 +171,18 @@ class OnboardingTest(unittest.TestCase):
                 bridge._service.library.validate(0)
         self.assertEqual(plan.read_bytes(),before)
         self.assertFalse((root/'jobs').exists())
+
+        with patch('operations.Jobs',return_value=jobs.Jobs(root/'test-jobs')):
+            page.locator('nav [data-v=home]').click()
+            click('daily-open')
+            page.locator('#dailyChats').check()
+            click('daily-save')
+            page.locator('dialog').get_by_text('Settings saved.',exact=False).wait_for()
+            self.assertTrue(page.evaluate('db.rows[0].shelved'))
+            page.locator('dialog [data-action=ops-undo]').click()
+            page.locator('dialog h2',has_text='Last batch undone').wait_for()
+            self.assertFalse(page.evaluate('!!db.rows[0].shelved'))
+            self.assertFalse(bridge.call('load',{})['value']['rows'][0].get('shelved'))
 
     def test_workspace_navigation(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()

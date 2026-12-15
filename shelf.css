@@ -1035,3 +1035,10 @@ dialog .flex {row-gap:10px}
 .welcome>svg {display:none}
 .welcome h1,.homeSearch h1 {font-size:28px}
 @media(max-width:960px){.checkup{padding:10px 14px}.advice{padding:9px 0}.checkTitle{flex-wrap:wrap;gap:6px}.advice button{white-space:normal;min-width:110px}}
+
+.dailyChoice { border-top:1px solid #dce2ee; padding:18px 0; display:grid; gap:10px }
+.dailyChoice label { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+.dailyChoice input { width:18px; height:18px; accent-color:#5149ce }
+.dailyChoice select { width:100%; max-width:100%; min-width:0 }
+.dailyChoice small { line-height:1.5; color:#53617a }
+.dailyButtons { display:flex; flex-wrap:wrap; gap:10px; justify-content:flex-end }

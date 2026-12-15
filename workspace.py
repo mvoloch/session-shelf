@@ -4,6 +4,7 @@ import setup_ui
 import setup_flow
 import batches
 import operations
+import daily
 import os
 import shutil
 import threading
@@ -216,6 +217,9 @@ class Workspace:
                       demo=self.demo,notice=self.private.notice if self.private else self.notice,
                       disk=None if self.tour else disk_info(self.growth),topics=self.topics.suggestions())
         if self.private:response['archives']=self.private.archives()
+        if not self.tour:
+            response.update(daily=daily.status(self), dailyDays=max(7, settings.get('retentionDays',7)))
+            response['dailyCount'] = len(daily.candidates(self,response['dailyDays']))
         return response
 
     def _refresh_profiles(self, enable=None):
@@ -248,6 +252,8 @@ class Workspace:
                 return self._refresh_profiles()
             return self._state()
         if a.get('version')!=self.version:raise RuntimeError('stale')
+        if action=='daily' and not self.tour:
+            return daily.process(self, self._state(), a)
         if action.startswith('setup-'):
             result=setup_ui.dispatch(self,action[6:],a)
             if not self.private and action in ('setup-save','setup-reset'):
@@ -488,6 +494,14 @@ class Workspace:
 
     def call(self,action,args):
         with self.lock:
-            try:return dict(ok=True,value=self._dispatch(action,args))
+            try:
+                value=self._dispatch(action,args)
+                if not self.tour and action in ('load','connector-open','quick-open','quick-once') and isinstance(value,dict) and 'daily' in value:
+                    try:
+                        value=daily.process(self,value)
+                    except Exception:
+                        value=self._state()
+                        value['daily']={'error':True}
+                return dict(ok=True,value=value)
             except Exception as exc:
                 return dict(ok=False,error=type(exc).__name__)

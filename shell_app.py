@@ -33,8 +33,8 @@ def window_icon():
     if sys.platform == 'win32' and not getattr(sys, 'frozen', False):
         import ctypes
         # The managed shortcut has this same identity. Keep pythonw out of the group.
-        app_id = ('SessionShelf.Managed.Windows' if Path(__file__).parent.name == 'ui24'
-                  else 'SessionShelf.Source.Preview24')
+        app_id = ('SessionShelf.Managed.Windows' if Path(__file__).parent.name == 'ui25'
+                  else 'SessionShelf.Source.Preview25')
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(app_id)
     return str(Path(__file__).resolve().with_name('shelf.ico'))
 
