@@ -481,7 +481,9 @@ function sessions() {
             ? btn("nav", "Return to tour", "home")
             : btn("nav", "Connect sources", "connectors", "primary"),
     ) +
-    (!time && !related && !q.value ? sidebarPanel() : "") +
+    (!time && !related && !q.value
+      ? sidebarPanel() + originalQuestion(true)
+      : "") +
     (time && !related && !q.value
       ? '<div class="filters">' +
         groups
@@ -791,7 +793,7 @@ function draw() {
   $("foot").innerHTML =
     '<b><i class="dot pulse"></i>' +
     (db.demo ? "Sample data" : "Local workspace") +
-    "</b><small>Session Shelf · Preview 17</small>";
+    "</b><small>Session Shelf · Preview 18</small>";
   $("crumb").innerHTML =
     "<span>" +
     (Object.keys(names).indexOf(page) < 6 ? "Workspace" : "Maintenance") +
@@ -900,6 +902,8 @@ async function act(a, v) {
     value = $("value")?.value,
     approved = a.startsWith("yes-");
   if (approved) a = a.slice(4);
+  if (a.startsWith("original-") && !db.tour && !db.private)
+    return originalAction(a, v);
   if (a === "sidebar-info") return sidebarInfo();
   if (a === "sidebar-toggle") {
     const next = await api("sidebar-set", { enabled: v === "on" });
@@ -938,7 +942,7 @@ async function act(a, v) {
     return popup(
       "<h2>Ready for your own workspace?</h2>" +
         note(
-          "Close this tour. Open Session Shelf 17 from Start. Disk tools there act on real files even while examples are visible.",
+          "Close this tour. Open Session Shelf 18 from Start. Disk tools there act on real files even while examples are visible.",
         ) +
         line(
           "Discover",

@@ -12,7 +12,7 @@ class Bridge:
 def page():
     def read(name):
         return Path(__file__).with_name(name).read_text(encoding='utf8')
-    return read('shelf.html').replace('/*STYLE*/',read('shelf.css')).replace('/*SCRIPT*/',read('shelf.js')+'\n'+read('operations.js')+'\n'+read('onboarding.js')+'\n'+read('library.js')+'\n'+read('continuity.js')+'\n'+read('sidebar.js'))
+    return read('shelf.html').replace('/*STYLE*/',read('shelf.css')).replace('/*SCRIPT*/',read('shelf.js')+'\n'+read('operations.js')+'\n'+read('onboarding.js')+'\n'+read('library.js')+'\n'+read('continuity.js')+'\n'+read('sidebar.js')+'\n'+read('originals.js'))
 
 def run(private=None, driver=None):
     import webview

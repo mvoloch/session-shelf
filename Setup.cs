@@ -14,14 +14,14 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Session Shelf Setup")]
 [assembly: AssemblyProduct("Session Shelf")]
-[assembly: AssemblyFileVersion("17.0.0.0")]
+[assembly: AssemblyFileVersion("18.0.0.0")]
 
 internal static class Setup
 {
-    private const string AppName = "Session Shelf 17";
-    private const string Preview = "Preview17";
+    private const string AppName = "Session Shelf 18";
+    private const string Preview = "Preview18";
     private const string Receipt = ".setup-shortcuts";
-    private const string InitialStatus = @"Install location: %LOCALAPPDATA%\SessionShelf\Preview17";
+    private const string InitialStatus = @"Install location: %LOCALAPPDATA%\SessionShelf\Preview18";
     private const string Executable = "SessionShelf.exe";
     private const string WebViewRequired = "Microsoft Edge WebView2 Runtime is required. Install the Evergreen Runtime, then click Install again.";
     private const string WebViewDownload = "https://developer.microsoft.com/microsoft-edge/webview2/#download-section";
@@ -90,13 +90,13 @@ internal static class Setup
     private static T WithSetupLock<T>(Func<T> action)
     {
         using (WindowsIdentity identity = WindowsIdentity.GetCurrent())
-        using (var mutex = new Mutex(false, "SessionShelf-Preview17-" + identity.User.Value))
+        using (var mutex = new Mutex(false, "SessionShelf-Preview18-" + identity.User.Value))
         {
             bool acquired;
             try { acquired = mutex.WaitOne(0); }
             catch (AbandonedMutexException) { acquired = true; }
             if (!acquired)
-                throw new IOException("Another Session Shelf 17 setup operation is running.");
+                throw new IOException("Another Session Shelf 18 setup operation is running.");
             try { return action(); }
             finally { mutex.ReleaseMutex(); }
         }
@@ -135,10 +135,10 @@ internal static class Setup
                 Directory.Move(staging, destination);
 
             var created = new Dictionary<string, string>();
-            string pendingReceipt = Path.Combine(root, ".preview17-receipt-" + Guid.NewGuid().ToString("N"));
+            string pendingReceipt = Path.Combine(root, ".preview18-receipt-" + Guid.NewGuid().ToString("N"));
             try
             {
-                CreateShortcut(shortcuts[0], app, "", "Open Session Shelf 17");
+                CreateShortcut(shortcuts[0], app, "", "Open Session Shelf 18");
                 created.Add(shortcuts[0], Fingerprint(shortcuts[0]));
                 CreateShortcut(shortcuts[1], app, "--tour", "Open the Session Shelf guided tour");
                 created.Add(shortcuts[1], Fingerprint(shortcuts[1]));
@@ -228,7 +228,7 @@ internal static class Setup
             Directory.Delete(quarantinedApp);
             for (int index = 0; index < quarantinedShortcuts.Length; index++)
                 DeleteVerifiedFile(quarantinedShortcuts[index], shortcutHashes[index]);
-            return "Session Shelf 17 was removed.";
+            return "Session Shelf 18 was removed.";
         }
         catch (Exception error)
         {
@@ -297,7 +297,7 @@ internal static class Setup
 
     private static string NewWorkDirectory(string parent)
     {
-        string path = Path.Combine(parent, ".session-shelf-preview17-" + Guid.NewGuid().ToString("N"));
+        string path = Path.Combine(parent, ".session-shelf-preview18-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(path);
         RequireRegular(path, true);
         return path;
@@ -581,7 +581,7 @@ internal static class Setup
             };
             remove = new Button
             {
-                Text = "Remove Preview 17",
+                Text = "Remove Preview 18",
                 Bounds = new Rectangle(33, 283, 171, 37)
             };
             remove.Click += RemovePreview;
@@ -609,11 +609,11 @@ internal static class Setup
                     return;
                 }
 
-                status.Text = "Installing Session Shelf 17…";
+                status.Text = "Installing Session Shelf 18…";
                 string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SessionShelf");
                 string programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
                 app = await System.Threading.Tasks.Task.Run(() => WithSetupLock(() => Install(root, programs)));
-                status.Text = "Session Shelf 17 and its guided tour are ready in the Start menu.";
+                status.Text = "Session Shelf 18 and its guided tour are ready in the Start menu.";
                 primary.Text = "Open Session Shelf";
             }
             catch (Exception error)
@@ -630,13 +630,13 @@ internal static class Setup
         private async void RemovePreview(object sender, EventArgs eventArgs)
         {
             if (MessageBox.Show(this,
-                "Close Session Shelf 17 and its guided tour before continuing. Remove the verified Preview 17 app files and its two Start menu shortcuts? Settings, session history, backups, older previews, and scheduled tasks will be kept.",
+                "Close Session Shelf 18 and its guided tour before continuing. Remove the verified Preview 18 app files and its two Start menu shortcuts? Settings, session history, backups, older previews, and scheduled tasks will be kept.",
                 Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                 return;
 
             SetBusy(true);
             download.Visible = false;
-            status.Text = "Checking the Preview 17 installation…";
+            status.Text = "Checking the Preview 18 installation…";
             app = null;
             primary.Text = "Install";
             try

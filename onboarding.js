@@ -365,7 +365,7 @@ function setupView() {
           ),
       ) +
       note(
-        "The minimum is seven full days. This threshold filters Shelf suggestions only. Existing sidebar rules, cleanup and backup jobs stay unchanged.",
+        "The minimum is seven full days. This threshold also applies to optional original sidebar reviews. Existing sidebar rules, cleanup and backup jobs stay unchanged.",
       );
   }
   if (stage === 5) {
@@ -374,6 +374,7 @@ function setupView() {
         ? "Saved on this computer. Review the actions below when ready."
         : "Saving replaces the assessment scope, including for existing scheduled reports. It does not enable jobs, import messages or authorize cleanup.",
     );
+    if (!db.private) body += originalQuestion(saved);
     for (const r of chosen) {
       const sel = selection[r.device.id];
       body += panel(

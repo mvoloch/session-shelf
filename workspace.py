@@ -16,6 +16,7 @@ import connections
 import connectors
 import copy_groups
 import sidebar
+import originals
 import handoff
 import organization
 import discovery
@@ -117,6 +118,7 @@ class Workspace:
         self.vault=None
         self.library=None
         self.limit=50
+        self.review_originals=originals.Review(self.base)
         self.sources={}
         self.notice=''
         self.review=None
@@ -153,6 +155,7 @@ class Workspace:
         return paths
 
     def _state(self):
+        self.review_originals.ticket=None
         if not self.private and not self.tour and not self.checked_root:
             self.checked_root=True
             saved=setup_ui.preferences().get('projectRoot')
@@ -246,6 +249,7 @@ class Workspace:
         if action.startswith('setup-'):
             result=setup_ui.dispatch(self,action[6:],a)
             if not self.private and action in ('setup-save','setup-reset'):
+                self.review_originals.ticket=None
                 self.root=None
                 self.checked_root=False
             return result
@@ -253,6 +257,12 @@ class Workspace:
         i=a.get('uid')
         if i is not None and (type(i)!=int or not 0<=i<len(self.rows)):raise ValueError()
         if not self.private and not self.tour:
+            if action=='original-options':
+                return self.review_originals.options()
+            if action=='original-preview':
+                return self.review_originals.preview(a['ids'],a.get('undo') is True)
+            if action=='original-apply':
+                return self.review_originals.apply(a['token'],a['indices'],a['undo'])
             if action=='full' and self.library:
                 return self.library.search(a['query'])
             if action=='sidebar-set' and self.library and self.library.profiles:

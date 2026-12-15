@@ -114,3 +114,13 @@
 !test_activity17.py
 !LIFECYCLE.md
 !test_lifecycle.py
+!originals.py
+!originals.js
+!test_originals.py
+!codex_sidebar.py
+!claude_sidebar.py
+!test_codex_sidebar.py
+!test_claude_sidebar.py
+!PILOT18.md
+!PREVIEW18.md
+!build18.py

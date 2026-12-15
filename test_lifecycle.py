@@ -10,7 +10,7 @@ import unittest
 class InstallerLifecycleTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        directory = TemporaryDirectory(prefix="shelf-17-lifecycle-")
+        directory = TemporaryDirectory(prefix="shelf-18-lifecycle-")
         cls.addClassCleanup(directory.cleanup)
         folder = Path(directory.name)
         payload = folder / "payload"
@@ -25,14 +25,14 @@ class InstallerLifecycleTests(unittest.TestCase):
         )
 
     def setUp(self):
-        directory = TemporaryDirectory(prefix="shelf-17-sandbox-")
+        directory = TemporaryDirectory(prefix="shelf-18-sandbox-")
         self.addCleanup(directory.cleanup)
         self.parent = Path(directory.name)
         self.root = self.parent / "SessionShelf"
         self.programs = self.parent / "Programs"
-        self.preview = self.root / "Preview17"
-        self.shortcut = self.programs / "Session Shelf 17.lnk"
-        self.tour = self.programs / "Session Shelf 17 Guided Tour.lnk"
+        self.preview = self.root / "Preview18"
+        self.shortcut = self.programs / "Session Shelf 18.lnk"
+        self.tour = self.programs / "Session Shelf 18 Guided Tour.lnk"
         self.run_setup("--test-install", 0)
 
     def run_setup(self, mode, expected):
@@ -47,7 +47,7 @@ class InstallerLifecycleTests(unittest.TestCase):
         self.assertTrue(self.tour.is_file())
 
     def test_install_reopen_and_remove_preserve_neighbors(self):
-        older = self.root / "Preview16" / "SessionShelf.exe"
+        older = self.root / "Preview17" / "SessionShelf.exe"
         older.parent.mkdir()
         shared = self.root / "settings.json"
         older_link = self.programs / "Session Shelf 16.lnk"

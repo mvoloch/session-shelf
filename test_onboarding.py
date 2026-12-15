@@ -118,4 +118,25 @@ class OnboardingTest(unittest.TestCase):
                 click('library-close')
                 page.wait_for_function('db.demo && !busy')
             self.assertFalse(errors)
+            src=dict(source,tool='Codex')
+            with patch('originals.Review.options',return_value=dict(profiles=[src],receipt=False)), \
+                 patch('originals.context',return_value=([src],7)), \
+                 patch('originals.protected',return_value=set()), \
+                 patch('originals.codex_sidebar.scan',return_value=[dict(id='x',title='<b>demo</b>',activity=1)]), \
+                 patch('originals.codex_sidebar.change') as change:
+                page.locator('nav [data-v="sessions"]').click()
+                click('original-skip')
+                click('original-options')
+                self.assertFalse(page.is_checked('[data-original-profile]'))
+                page.check('[data-original-profile]')
+                click('original-preview')
+                self.assertFalse(page.is_checked('[data-original-item]'))
+                page.check('[data-original-item]')
+                click('original-review')
+                page.get_by_text('Archive in the original app?',exact=True).wait_for()
+                change.assert_not_called()
+                click('original-apply')
+                page.get_by_text('1 of 1 archived',exact=True).wait_for()
+                change.assert_called_once()
+            self.assertFalse(errors)
             page.close()
