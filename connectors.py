@@ -222,10 +222,22 @@ class Library:
             raise ValueError()
         return self
 
+    temporary = None
+
+    def _check_profiles(self, ids):
+        if self.temporary is None:
+            return trusted(ids)
+        import quick22
+        fresh, _ = quick22._profiles()
+        if not ids or ids != [s['id'] for s in self.temporary] or any(
+                fresh.get(s['id']) != s for s in self.temporary):
+            raise PermissionError()
+        return self.temporary
+
     def load(self,ids,limit):
         if type(limit)!=int or limit not in (50,250,1000,5000):
             raise ValueError()
-        self.profiles=trusted(ids)
+        self.profiles=self._check_profiles(ids)
         t3=next((s for s in self.profiles if kind(s)=='t3'),None)
         linked={}
         can_open=protocol()
@@ -286,7 +298,7 @@ class Library:
 
     def validate(self,i,check_scope=True):
         entry=self.entries[i]
-        if check_scope and self.profiles and trusted([s['id'] for s in self.profiles])!=self.profiles:
+        if check_scope and self.profiles and self._check_profiles([s['id'] for s in self.profiles])!=self.profiles:
             raise PermissionError()
         path=entry.path/'environment-id' if kind(entry.source)=='t3' else entry.path
         if stamp(path)!=entry.identity:

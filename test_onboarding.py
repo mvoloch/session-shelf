@@ -48,6 +48,7 @@ class OnboardingTest(unittest.TestCase):
         def click(action):
             page.locator('[data-action="'+action+'"]').first.click()
             page.wait_for_function('!busy')
+        self.assertFalse(page.locator('nav').is_visible())
         click('try-examples')
         for action in ['quick-options','connector-open','cleanup','ops','quick-open']:
             self.assertFalse(bridge.call(action, {})['ok'])
@@ -61,7 +62,33 @@ class OnboardingTest(unittest.TestCase):
         page.locator('[data-quick]').check()
         click('open-apps')
         self.assertIn('Old decision', page.locator('body').inner_text())
+        self.assertFalse((discovery.STATE/'plan.json').exists())
         self.assertFalse(bridge.call('try-examples', {})['ok'])
+        click('switch-app')
+        page.locator('[data-quick]').check()
+        page.locator('#saveQuick').check()
+        click('open-apps')
+        plan = discovery.STATE/'plan.json'
+        saved = discovery.load(plan)
+        saved['setup']['preferences']['indexText'] = False
+        import json
+        plan.write_text(json.dumps(saved))
+        before = plan.read_bytes()
+        click('switch-app')
+        self.assertFalse(page.locator('#saveQuick').count())
+        page.locator('[data-quick]').check()
+        click('open-apps')
+        page.locator('#query').fill('decision')
+        page.get_by_text('Old decision',exact=True).first.click()
+        page.locator('dialog h2',has_text='Old decision').first.wait_for()
+        click('close')
+        click('all-chats')
+        self.assertTrue(page.locator('nav').is_visible())
+        self.assertEqual(plan.read_bytes(), before)
+        with patch('sources.discover',return_value=([dict(src,path=str(root/'changed'))],[])):
+            with self.assertRaises(PermissionError):
+                bridge._service.library.validate(0)
+        self.assertEqual(plan.read_bytes(),before)
         self.assertFalse((root/'jobs').exists())
 
     def test_setup(self):
@@ -89,6 +116,7 @@ class OnboardingTest(unittest.TestCase):
                 page.locator('[data-action="'+action+'"]').first.click()
             self.assertEqual(page.locator('nav [data-action=nav][title]').count(),5)
             self.assertTrue(page.evaluate("Object.keys(names).every(k=>pageHelp(k).length===3)"))
+            click('tools')
             click('page-help')
             page.get_by_text('How to use it',exact=True).wait_for()
             page.get_by_text('What to expect',exact=True).wait_for()
@@ -105,6 +133,7 @@ class OnboardingTest(unittest.TestCase):
             click('close')
             click('exit-examples')
             page.wait_for_function('!db.tour && !busy && !db.rows.length')
+            click('tools')
             page.locator('nav [data-v="settings"]').click()
             page.locator('.advanced summary').click()
             page.locator('#content [data-v="discovery"]').click()

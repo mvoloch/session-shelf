@@ -391,26 +391,31 @@ function goalHint() {
 let examplesOpen = false,
   showSidebars = false,
   moreFilters = false;
+let firstResults = false,
+  toolsVisible = false;
 function welcome() {
   return (
     '<section class="welcome">' +
     document
       .querySelector(".brand svg")
       .outerHTML.replaceAll("shelfTile", "welcomeTile") +
-    "<h1>Find your AI conversations</h1><p>Search chats from Claude, Codex and T3 in one place. Choose which apps to include. Your conversations stay on this computer.</p>" +
+    "<h1>Find a chat you remember</h1><p>Pick the app you used. Then search for a word from your conversation.</p>" +
     '<div class="flex">' +
-    btn(
-      "pick-apps",
-      db.needsSetup ? "Connect my apps" : "Open saved apps",
-      "",
-      "primary",
-    ) +
-    btn("try-examples", "Try with examples") +
-    "</div><small>Examples are isolated. No access to your conversations or disk tools.</small>" +
+    btn("pick-apps", "Choose an app →", "", "primary") +
+    "</div>" +
+    "<small>Only the accounts you choose will be read. Everything stays on this computer.</small>" +
     '<div class="flex">' +
-    btn("nav", "Import a ChatGPT export", "connectors", "link") +
-    btn("import", "Open a local file", "", "link") +
-    "</div></section>"
+    btn("try-examples", "Try a sample chat", "", "link") +
+    btn("tools", "More options", "", "link") +
+    "</div>" +
+    (toolsVisible
+      ? '<div class="flex">' +
+        btn("nav", "Import a ChatGPT export", "connectors", "link") +
+        btn("import", "Open a local file", "", "link") +
+        btn("nav", "Settings", "settings", "link") +
+        "</div>"
+      : "") +
+    "</section>"
   );
 }
 function preferencesPage() {
@@ -456,62 +461,84 @@ function preferencesPage() {
   );
 }
 async function pickApps() {
-  let saved = !db.needsSetup,
-    result;
+  let result;
   try {
-    result = await api(saved ? "connector-list" : "quick-options");
+    result = await api("quick-options");
   } catch {
     return popup(
-      "<h2>Could not check local apps</h2><p>Review your permissions and app folders in Setup.</p>" +
-        btn("go-setup", "Open Setup"),
+      "<h2>Could not check your apps</h2><p>Check folder access or open an exported conversation.</p>" +
+        btn("go-setup", "Check settings") +
+        btn("close", "Back"),
     );
   }
-  const profiles = result.profiles.filter((p) => !saved || p.enabled);
+  const profiles = result.profiles;
+  const tools = [...new Set(profiles.map((p) => p.tool))].sort(
+    (a, b) => Number(b === "T3") - Number(a === "T3") || a.localeCompare(b),
+  );
+  if (!tools.length)
+    return popup(
+      "<h2>No local chats detected</h2><p>Open Claude, Codex or T3 on this computer and try again. For ChatGPT, use a conversation export.</p>" +
+        btn("pick-apps", "Check again", "", "primary") +
+        btn("go-import", "Import ChatGPT chats") +
+        btn("close", "Back"),
+    );
   popup(
-    "<h2>Choose your apps</h2><p>Only the profiles you check will be read. Make sure you recognize the folder for each account.</p>" +
-      profiles
-        .map(
-          (p) =>
-            '<label class="row"><input type="checkbox" data-quick="' +
-            esc(p.id) +
-            '"><span class="body wrap"><b>' +
-            esc(p.tool + " · " + p.profile) +
-            "</b><small>" +
-            esc(p.path) +
-            "</small><small>" +
-            (p.tool === "Claude Desktop"
-              ? "Conversation titles only"
-              : p.tool === "T3"
-                ? "Local threads"
-                : "Up to 250 recent files") +
-            "</small></span></label>",
-        )
+    '<h2>Where did you have the conversation?</h2><p>Choose one app to start. You can also combine accounts.</p><div class="choices">' +
+      tools
+        .map((tool) => {
+          const items = profiles.filter((p) => p.tool === tool);
+          const hint =
+            tool === "Claude Desktop"
+              ? "Titles only"
+              : tool === "T3"
+                ? "Local chats"
+                : "Up to 250 recent files per account";
+          const options = items
+            .map(
+              (p) =>
+                '<div class="choice"><label><input type="checkbox" data-quick="' +
+                esc(p.id) +
+                '">' +
+                (items.length === 1 ? mark(tool) : "") +
+                "<span><b>" +
+                esc(items.length === 1 ? tool : p.profile) +
+                "</b><small>" +
+                esc(
+                  items.length === 1
+                    ? (p.profile === "Default" ? "" : p.profile + " · ") + hint
+                    : hint,
+                ) +
+                '</small></span></label><details><summary>Folder</summary><small class="wrap">' +
+                esc(p.path) +
+                "</small></details></div>",
+            )
+            .join("");
+          return items.length === 1
+            ? options
+            : '<details class="accounts"><summary>' +
+                mark(tool) +
+                esc(tool) +
+                " · " +
+                items.length +
+                " accounts</summary>" +
+                options +
+                "</details>";
+        })
         .join("") +
-      (result.issues ? note("Some app folders could not be checked.") : "") +
-      (profiles.length
-        ? "<p>" +
-          (saved
-            ? "Open the selected conversations."
-            : "Save this selection on this computer and read local conversation text where available.") +
-          " No uploads, changes to your apps or scheduled jobs.</p>"
-        : note(
-            "No readable profiles found. Open Setup to review folders or import a file instead.",
-          )) +
-      '<p role="alert" id="quickError"></p><div class="flex">' +
-      (profiles.length
-        ? btn(
-            "open-apps",
-            saved ? "Open conversations" : "Save and open conversations",
-            saved ? "saved" : "new",
-            "primary",
-          )
+      "</div>" +
+      (result.issues ? note("Some folders were unavailable.") : "") +
+      "<p>Only selected chats are read. By default this is for one visit. Your original chats stay unchanged.</p>" +
+      (db.needsSetup
+        ? '<label><input type="checkbox" id="saveQuick"> Remember these accounts on this computer</label>'
         : "") +
-      btn("go-setup", "Open Setup") +
-      btn("close", "Cancel") +
+      '<p role="alert" id="quickError"></p><div class="flex">' +
+      btn("open-apps", "Show my chats", "", "primary") +
+      btn("close", "Back") +
+      btn("go-import", "I used ChatGPT", "", "link") +
       "</div>",
   );
 }
-async function openApps(saved) {
+async function openApps() {
   const ids = Array.from(
     modal.querySelectorAll("[data-quick]:checked"),
     (e) => e.dataset.quick,
@@ -522,7 +549,7 @@ async function openApps(saved) {
   }
   let result;
   try {
-    result = await api(saved ? "connector-open" : "quick-open", {
+    result = await api($("saveQuick")?.checked ? "quick-open" : "quick-once", {
       ids,
       limit: 250,
     });
@@ -531,8 +558,8 @@ async function openApps(saved) {
     set(await api("load"));
     draw();
     return popup(
-      "<h2>Could not open those conversations</h2><p>Check the selected accounts and folder access in Setup. If your selection was saved, you can reopen it from Home.</p>" +
-        btn("go-setup", "Open Setup"),
+      "<h2>Could not open those conversations</h2><p>Check that the app is installed and its folder is accessible. Try selecting one account.</p>" +
+        btn("pick-apps", "Choose another app"),
     );
   }
   modal.close();
@@ -541,12 +568,18 @@ async function openApps(saved) {
     draw();
     return popup(
       "<h2>No conversations found</h2>" +
-        note(result.notice || "Try another profile.") +
-        btn("go-setup", "Review profiles"),
+        "<p>Try another account or choose a different app.</p>" +
+        (result.notice
+          ? "<details><summary>Details</summary>" +
+            note(result.notice) +
+            "</details>"
+          : "") +
+        btn("pick-apps", "Choose another app"),
     );
   }
   set(result);
   reset("sessions");
+  firstResults = true;
   filter = "History";
   draw();
   q.focus();
@@ -722,6 +755,32 @@ function sessions() {
     rows.sort((a, b) => b.time - a.time);
     if (reverse) rows.reverse();
   }
+  if (firstResults && db.connected && !time && !related) {
+    return (
+      heading(
+        rows.length ? "Pick a chat to open" : "No matching chats",
+        q.value
+          ? rows.length
+            ? "Select a title to see the conversation."
+            : "Try another word or clear the search."
+          : "Here are your most recent chats. Search above to find an older one.",
+      ) +
+      (rows.length
+        ? panel(
+            q.value ? "Best recent matches" : "Recent chats",
+            rows
+              .slice(0, 5)
+              .map((r) => row(r))
+              .join(""),
+          )
+        : "") +
+      '<div class="flex">' +
+      btn("all-chats", "Browse all chats", "", "primary") +
+      btn("switch-app", "Choose another app") +
+      (q.value.length >= 3 ? btn("full", "Search inside chats") : "") +
+      "</div>"
+    );
+  }
   const selector = (k, val, all, items) =>
     `<select aria-label="${all}" id="${k}"><option value="">${all}</option>${items.map(([s]) => `<option value="${esc(s)}" ${val === s ? "selected" : ""}>${k === "origin" ? source(s) : label(s)}</option>`).join("")}</select>`;
   return (
@@ -739,7 +798,7 @@ function sessions() {
           : db.tour
             ? btn("nav", "Return to tour", "home")
             : db.demo
-              ? btn("pick-apps", "Connect my apps", "", "primary")
+              ? btn("pick-apps", "Choose an app", "", "primary")
               : btn("nav", "Manage apps", "connectors"),
     ) +
     (!time && !related && !q.value && !db.tour
@@ -1066,10 +1125,10 @@ function pageHelp(k) {
     home: [
       "Decide where to start.",
       db.demo
-        ? "Choose Connect my apps or reopen saved apps. Select the profiles you recognize."
+        ? "Select Choose an app, check the account you used and select Show my chats."
         : "Open Sessions to resume work or Storage to investigate disk usage.",
       db.demo
-        ? "Try with examples opens an isolated tour. Your workspace stays separate."
+        ? "Try a sample chat opens an isolated tour. Your workspace stays separate."
         : "Opening a section alone does not archive conversations.",
     ],
     discovery: [
@@ -1161,6 +1220,17 @@ function showPageHelp() {
   );
 }
 function draw() {
+  document.body.classList.toggle(
+    "firstVisit",
+    !!(db.demo && !db.tour && page === "home" && !toolsVisible),
+  );
+  document.body.classList.toggle(
+    "firstChats",
+    !!(firstResults && db.connected && page === "sessions" && !related),
+  );
+  q.placeholder = firstResults
+    ? "Search for a word you remember"
+    : "Search sessions and projects";
   const nav = (k) =>
     btn(
       "nav",
@@ -1290,6 +1360,7 @@ async function api(action, args = {}) {
   }
 }
 function reset(k) {
+  firstResults = false;
   showSidebars = false;
   moreFilters = false;
   page = k;
@@ -1314,6 +1385,7 @@ function confirmAction(title, description, a, v) {
 
 async function act(a, v) {
   if (busy) return;
+  if (a === "exit-examples") toolsVisible = false;
   if (a === "try-examples" || a === "exit-examples") {
     const result = await api(a);
     examplesOpen = a === "try-examples";
@@ -1324,8 +1396,29 @@ async function act(a, v) {
     draw();
     return;
   }
+  if (a === "tools") {
+    toolsVisible = true;
+    draw();
+    return;
+  }
+  if (a === "all-chats") {
+    q.value = "";
+    firstResults = false;
+    draw();
+    return;
+  }
+  if (a === "switch-app") {
+    set(await api("connector-close"));
+    reset("home");
+    draw();
+    return pickApps();
+  }
+  if (a === "go-import") {
+    modal.close();
+    return act("nav", "connectors");
+  }
   if (a === "pick-apps") return pickApps();
-  if (a === "open-apps") return openApps(v === "saved");
+  if (a === "open-apps") return openApps();
   if (a === "go-setup") {
     modal.close();
     return act("nav", "discovery");
@@ -1738,6 +1831,8 @@ document.addEventListener("click", (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.ctrlKey && e.key.toLowerCase() === "k" && !modal.open) {
     e.preventDefault();
+    if (document.body.classList.contains("firstVisit"))
+      return act("pick-apps").catch(fail);
     q.focus();
     q.select();
   }
@@ -1762,7 +1857,7 @@ q.oninput = () => {
       "Backups",
     ].includes(filter)
   )
-    filter = q.value ? "History" : "Active";
+    filter = q.value || firstResults ? "History" : "Active";
   limit = 45;
   $("scroll").scrollTop = 0;
   draw();

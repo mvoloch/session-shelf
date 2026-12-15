@@ -220,7 +220,9 @@ class Workspace:
 
     def _refresh_profiles(self, enable=None):
         ids=[s['id'] for s in self.library.profiles]
-        lib=connectors.Library().load(ids,self.limit)
+        lib=connectors.Library()
+        lib.temporary=self.library.temporary
+        lib.load(ids,self.limit)
         if not lib.rows:
             raise ValueError('No current data')
         paths=[entry.path for entry in lib.entries]
@@ -279,6 +281,22 @@ class Workspace:
                 result=quick22.options()
                 self.quick_list=result['profiles']
                 return result
+            temporary=None
+            if action=='quick-once' and self.demo:
+                import quick22
+                offered={p['id']:p for p in getattr(self,'quick_list',[])}
+                self.quick_list=[]
+                ids=a['ids']
+                if type(ids)!=list or not ids or any(type(i)!=str for i in ids) or len(set(ids))!=len(ids):
+                    raise ValueError()
+                fresh,_=quick22._profiles()
+                for key in ids:
+                    if key not in offered or key not in fresh or any(
+                            fresh[key].get(k)!=v for k,v in offered[key].items()):
+                        raise PermissionError()
+                temporary=[fresh[key] for key in ids]
+                a=dict(ids=ids,limit=250)
+                action='connector-open'
             if action=='quick-open' and self.demo:
                 import quick22
                 offered=getattr(self,'quick_list',[])
@@ -295,6 +313,7 @@ class Workspace:
             if action in ('connector-open','connector-export'):
                 lib=connectors.Library()
                 if action=='connector-open':
+                    lib.temporary=temporary
                     lib.load(a['ids'],a['limit'])
                 else:
                     paths=self.choose(filters=('ChatGPT export (*.json)',))

@@ -917,3 +917,23 @@ dialog .noteField:focus {outline:2px solid #716cff;}
 .pilotExtra summary {cursor:pointer; font-weight:600; color:#4847ad}
 .pilotExtra li {margin:8px 0;line-height:1.5}
 @media(max-width:600px){.practiceSteps{grid-template-columns:1fr}.practiceSteps div+div{border:0;padding:0}}
+
+.firstVisit aside,.firstVisit header {display:none}
+.firstVisit .welcome {margin-top:clamp(12px,12vh,150px)}
+.firstVisit .welcome .primary {padding:15px 35px;font-size:17px}
+.choices {max-height:42vh;overflow:auto;border:1px solid var(--line);border-radius:14px}
+.choices>*,.accounts .choice {border-bottom:1px solid var(--line)}
+.choice,.choice label,.accounts>summary {display:flex;align-items:center;gap:12px}
+.choice label,.accounts>summary {cursor:pointer;flex:1;padding:12px 16px}
+.choice label:hover,.accounts>summary:hover {background:var(--soft)}
+.choice input {width:18px;height:18px;accent-color:var(--accent)}
+.choice small {display:block;color:var(--muted)}
+.choice details {padding:8px;max-width:45%;cursor:pointer;font-size:12px}
+.accounts>summary {font-weight:600}
+.accounts>summary:after {content:"+";margin-left:auto}
+.accounts[open]>summary:after {content:"−"}
+.choice:has(:checked),.accounts:has(:checked)>summary {background:var(--soft)}
+
+.firstChats aside,.firstChats #crumb,.firstChats #pageHelp {display:none}
+.firstChats header {justify-content:center}
+.firstChats #content {max-width:920px;margin:auto}

@@ -1,6 +1,6 @@
 # Session Shelf
 
-**Find your AI conversations.** Open Session Shelf 22 and choose **Connect my apps** or **Try with examples**. Only checked profiles are read. The tour is isolated from real data and maintenance tools. [First visit pilot](PILOT22.md).
+**Find your AI conversations.** In the current source build, select **Choose an app**, pick an account and click **Show my chats**. Use **Try a sample chat** for a practice run. The packaged Preview 22 still uses the previous welcome screen. Only checked profiles are read. The tour is isolated from real data and maintenance tools. [First visit pilot](PILOT22.md).
 
 [Optional original sidebars](PILOT22.md) · Windows pilot for disposable profiles only. Off by default. Confirming an archive changes the selected app.
 
