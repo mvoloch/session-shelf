@@ -1,5 +1,6 @@
 """Read the local T3 conversation projections without launching or writing to T3."""
 
+import json
 import os
 import re
 import sqlite3
@@ -88,10 +89,128 @@ def _has_live_thread(db, tid):
     ''', (tid,)).fetchone() is not None
 
 
+def _activity_date(value):
+    """Parse only explicitly zoned, positive source timestamps."""
+    if not isinstance(value, str):
+        return None
+    try:
+        date = datetime.fromisoformat(value.strip().replace('Z', '+00:00'))
+        if date.tzinfo is not None:
+            date = date.astimezone(timezone.utc)
+            if date.timestamp() > 0:
+                return date
+    except (ValueError, OverflowError, OSError):
+        pass
+    return None
+
+
+_ACTIVITY_FLAGS = """
+    SELECT l.created_at, l.updated_at, l.latest_user_message_at, l.pinned_at,
+           l.archived_at, l.pending_approval_count, l.pending_user_input_count,
+           l.has_actionable_proposed_plan, l.snoozed_until, l.worktree_path,
+           l.linked_pull_request_json, l.branch_pull_request_json,
+           t.fork_run_ids_json, t.payload_json,
+           EXISTS (SELECT 1 FROM scheduled_tasks
+                   WHERE thread_id = t.thread_id OR pending_outcome_thread_id = t.thread_id) AS auto,
+           EXISTS (SELECT 1 FROM orchestration_v2_projection_subagents
+                   WHERE thread_id = t.thread_id OR child_thread_id = t.thread_id)
+             OR EXISTS (SELECT 1 FROM orchestration_v2_projection_context_transfers
+                        WHERE source_thread_id = t.thread_id OR target_thread_id = t.thread_id) AS dependent,
+           EXISTS (SELECT 1 FROM orchestration_v2_projection_runs
+                   WHERE thread_id = t.thread_id AND (completed_at IS NULL OR
+                         lower(status) IN ('running', 'active', 'inprogress', 'in_progress', 'queued', 'pending')))
+             OR EXISTS (SELECT 1 FROM orchestration_v2_projection_messages
+                        WHERE thread_id = t.thread_id AND streaming IS NOT 0)
+             OR EXISTS (SELECT 1 FROM projection_thread_messages
+                        WHERE thread_id = t.thread_id AND is_streaming IS NOT 0)
+             OR EXISTS (SELECT 1 FROM orchestration_v2_projection_provider_sessions
+                        WHERE thread_id = t.thread_id AND
+                        status NOT IN ('idle', 'ready', 'stopped', 'closed', 'ended'))
+             OR EXISTS (SELECT 1 FROM projection_thread_sessions
+                        WHERE thread_id = t.thread_id AND
+                        (active_turn_id IS NOT NULL OR status NOT IN ('idle', 'ready', 'stopped', 'closed', 'ended')))
+             OR EXISTS (SELECT 1 FROM provider_session_runtime
+                        WHERE thread_id = t.thread_id AND
+                        status NOT IN ('idle', 'ready', 'stopped', 'closed', 'ended')) AS live,
+           EXISTS (SELECT 1 FROM orchestration_v2_projection_runtime_requests
+                   WHERE thread_id = t.thread_id AND resolved_at IS NULL)
+             OR EXISTS (SELECT 1 FROM orchestration_v2_effect_outbox
+                        WHERE thread_id = t.thread_id AND completed_at IS NULL)
+             OR EXISTS (SELECT 1 FROM orchestration_v2_thread_launch_workflows
+                        WHERE thread_id = t.thread_id AND message_committed IS NOT 1) AS pending
+    FROM orchestration_v2_projection_threads AS t
+    LEFT JOIN projection_threads AS l ON l.thread_id = t.thread_id AND l.deleted_at IS NULL
+    WHERE t.thread_id = ?
+"""
+
+_ACTIVITY_TIMESTAMPS = """
+    SELECT created_at, updated_at FROM orchestration_v2_projection_messages WHERE thread_id = :thread
+    UNION ALL SELECT created_at, updated_at FROM projection_thread_messages WHERE thread_id = :thread
+    UNION ALL SELECT requested_at, completed_at FROM orchestration_v2_projection_runs WHERE thread_id = :thread
+    UNION ALL SELECT created_at, resolved_at FROM orchestration_v2_projection_runtime_requests WHERE thread_id = :thread
+    UNION ALL SELECT updated_at, NULL FROM orchestration_v2_projection_provider_sessions WHERE thread_id = :thread
+    UNION ALL SELECT updated_at, NULL FROM projection_thread_sessions WHERE thread_id = :thread
+    UNION ALL SELECT last_seen_at, NULL FROM provider_session_runtime WHERE thread_id = :thread
+"""
+
+
+def _activity_evidence(db, row):
+    tid = row['thread_id']
+    flags = db.execute(_ACTIVITY_FLAGS, (tid,)).fetchone()
+    result = {key: True for key in ('auto', 'dependent', 'live', 'pending') if flags[key]}
+    if tid.casefold().startswith('thread:delegated-task:') or any(flags[key] for key in (
+            'worktree_path', 'linked_pull_request_json', 'branch_pull_request_json')):
+        result['dependent'] = True
+    if any(flags[key] for key in ('pending_approval_count', 'pending_user_input_count',
+                                  'has_actionable_proposed_plan', 'snoozed_until')):
+        result['pending'] = True
+    if flags['pinned_at']:
+        result['pinned'] = True
+    if flags['archived_at']:
+        result['archived'] = True
+
+    try:
+        payload = json.loads(flags['payload_json'])
+        forks = json.loads(flags['fork_run_ids_json']) if flags['fork_run_ids_json'] is not None else []
+    except (TypeError, ValueError):
+        return {**result, 'ambiguous': True}
+    if not isinstance(payload, dict) or not isinstance(forks, list):
+        return {**result, 'ambiguous': True}
+    if forks:
+        result['dependent'] = True
+    for key, fields in (
+        ('auto', ('scheduledTaskId', 'scheduledRunId', 'isScheduled')),
+        ('dependent', ('parentThreadId', 'childThreadId', 'worktreePath', 'dependencyIds')),
+        ('pinned', ('isPinned', 'pinnedAt')),
+        ('star', ('isStarred', 'starredAt')),
+        ('live', ('isActive', 'isRunning')),
+        ('pending', ('pendingApprovalCount', 'pendingUserInputCount', 'hasActionableProposedPlan')),
+    ):
+        if any(payload.get(field) for field in fields):
+            result[key] = True
+    timestamps = [row['created_at'], row['updated_at']]
+    timestamps.extend(flags[key] for key in ('created_at', 'updated_at', 'latest_user_message_at')
+                      if flags[key] is not None)
+    for first, second in db.execute(_ACTIVITY_TIMESTAMPS, {'thread': tid}):
+        timestamps.append(first)
+        if second is not None:
+            timestamps.append(second)
+    dates = [_activity_date(value) for value in timestamps]
+    if None in dates:
+        return {**result, 'ambiguous': True}
+    return {**result, 'last_activity': max(dates).isoformat()}
+
+
 def records(folder: Path) -> list[dict]:
     """Return active and archived conversation rows, with no transcript or paths."""
     with _open(folder) as db:
         result = []
+        try:
+            db.execute("EXPLAIN " + _ACTIVITY_FLAGS, (None,))
+            db.execute("EXPLAIN " + _ACTIVITY_TIMESTAMPS, {'thread': None})
+            activity_supported = True
+        except sqlite3.OperationalError:
+            activity_supported = False
         for row in db.execute(f'''
             SELECT t.thread_id, t.title, t.created_at, t.updated_at, t.archived_at,
                    p.title AS project, COALESCE(NULLIF(t.default_provider, ''), a.driver) AS driver,
@@ -114,10 +233,13 @@ def records(folder: Path) -> list[dict]:
                 continue
             driver = row['driver'] or ''
             label = _DRIVER_LABELS.get(driver.casefold(), driver or 'Unknown provider')
-            result.append(dict(id=tid, source='T3 · ' + label, date=date,
+            card = dict(id=tid, source='T3 · ' + label, date=date,
                                title=row['title'] or 'Untitled', project=row['project'] or 'Unassigned',
                                kind='t3', archived=bool(row['archived_at']), running=bool(row['running']),
-                               provider=row['provider']))
+                               provider=row['provider'])
+            if activity_supported:
+                card.update(_activity_evidence(db, row))
+            result.append(card)
     return sorted(result, key=lambda row: (row['date'], row['id']), reverse=True)
 
 

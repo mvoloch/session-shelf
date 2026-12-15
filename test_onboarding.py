@@ -93,4 +93,29 @@ class OnboardingTest(unittest.TestCase):
             click('library-close')
             page.wait_for_function('db.demo && !busy')
             self.assertFalse(errors)
+            source=dict(id='here',tool='T3',profile='Default',path=str(root),status='detected')
+            (root/'environment-id').write_text("demo")
+            old=dict(kind='t3',source='T3 · Codex',title='Old decision',id='t',project='Garden',
+                     date='2024-01-01T00:00:00Z',last_activity='2024-01-01T00:00:00Z')
+            with patch('connectors.trusted',return_value=[source]),patch('connectors.protocol',return_value=False), \
+                    patch('t3library.bindings',return_value={}),patch('t3library.records',side_effect=lambda folder:[dict(old)]):
+                page.evaluate("""async () => {
+                  set(await api("connector-open",{ids:["here"],limit:50}));
+                  reset("sessions"); draw();
+                }""")
+                click('sidebar-info')
+                click('sidebar-toggle')
+                page.wait_for_function("db.sidebar.enabled && active.length===0")
+                page.locator('[data-action=filter][data-v=Quiet]').click()
+                page.get_by_text('Old decision',exact=True).first.wait_for()
+                old['running']=True
+                click('refresh')
+                page.wait_for_function("active.length===1 && !busy")
+                click('sidebar-info')
+                click('sidebar-toggle')
+                page.wait_for_function("!db.sidebar.enabled && !busy")
+                page.locator('nav [data-v="connectors"]').click()
+                click('library-close')
+                page.wait_for_function('db.demo && !busy')
+            self.assertFalse(errors)
             page.close()

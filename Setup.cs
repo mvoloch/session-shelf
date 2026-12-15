@@ -7,16 +7,21 @@ using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Security.Principal;
+using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Session Shelf Setup")]
 [assembly: AssemblyProduct("Session Shelf")]
-[assembly: AssemblyFileVersion("16.0.0.0")]
+[assembly: AssemblyFileVersion("17.0.0.0")]
 
 internal static class Setup
 {
-    private const string AppName = "Session Shelf 16";
+    private const string AppName = "Session Shelf 17";
+    private const string Preview = "Preview17";
+    private const string Receipt = ".setup-shortcuts";
+    private const string InitialStatus = @"Install location: %LOCALAPPDATA%\SessionShelf\Preview17";
     private const string Executable = "SessionShelf.exe";
     private const string WebViewRequired = "Microsoft Edge WebView2 Runtime is required. Install the Evergreen Runtime, then click Install again.";
     private const string WebViewDownload = "https://developer.microsoft.com/microsoft-edge/webview2/#download-section";
@@ -24,14 +29,29 @@ internal static class Setup
     [STAThread]
     private static int Main(string[] args)
     {
-        if (args.Length == 2 && args[0] == "--test-install")
+        if (args.Length == 2 && (args[0] == "--test-install" || args[0] == "--test-uninstall"))
         {
             try
             {
-                if (!HasWebView2Runtime())
-                    throw new InvalidOperationException(WebViewRequired);
                 string parent = Path.GetFullPath(args[1]);
-                Install(Path.Combine(parent, "SessionShelf"), Path.Combine(parent, "Programs"));
+                string temp = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar);
+                string liveParent = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                if (!parent.StartsWith(temp + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(parent.TrimEnd(Path.DirectorySeparatorChar), liveParent, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("Use a dedicated test directory under the Windows temporary directory.");
+                CheckDirectory(parent);
+                string root = Path.Combine(parent, "SessionShelf");
+                string programs = Path.Combine(parent, "Programs");
+                if (args[0] == "--test-install")
+                {
+                    if (!HasWebView2Runtime())
+                        throw new InvalidOperationException(WebViewRequired);
+                    WithSetupLock(() => Install(root, programs));
+                }
+                else
+                {
+                    WithSetupLock(() => Uninstall(root, programs));
+                }
                 return 0;
             }
             catch (Exception error)
@@ -67,31 +87,83 @@ internal static class Setup
         return false;
     }
 
+    private static T WithSetupLock<T>(Func<T> action)
+    {
+        using (WindowsIdentity identity = WindowsIdentity.GetCurrent())
+        using (var mutex = new Mutex(false, "SessionShelf-Preview17-" + identity.User.Value))
+        {
+            bool acquired;
+            try { acquired = mutex.WaitOne(0); }
+            catch (AbandonedMutexException) { acquired = true; }
+            if (!acquired)
+                throw new IOException("Another Session Shelf 17 setup operation is running.");
+            try { return action(); }
+            finally { mutex.ReleaseMutex(); }
+        }
+    }
+
     private static string Install(string root, string programs)
     {
         EnsureDirectory(root);
-        string destination = Path.Combine(root, "Preview16");
-        string staging = Path.Combine(root, ".preview16-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(staging);
-
+        EnsureDirectory(programs);
+        string destination = Path.Combine(root, Preview);
+        string app = Path.Combine(destination, Executable);
+        string[] shortcuts = ShortcutPaths(programs);
+        string staging = NewWorkDirectory(root);
         try
         {
             ExtractPayload(staging);
-            try
+            if (ItemExists(destination))
             {
-                Directory.Move(staging, destination);
-            }
-            catch (IOException)
-            {
-                if (!Directory.Exists(destination))
-                    throw;
-                RequireIdenticalTree(staging, destination);
+                string receipt = Path.Combine(destination, Receipt);
+                bool hasReceipt = ItemExists(receipt);
+                RequireIdenticalTree(staging, destination, hasReceipt);
+                if (hasReceipt)
+                {
+                    VerifyShortcuts(shortcuts, receipt);
+                    return app;
+                }
             }
 
-            string app = Path.Combine(destination, Executable);
-            EnsureDirectory(programs);
-            CreateShortcut(programs, AppName, app, "", "Open Session Shelf 16");
-            CreateShortcut(programs, AppName + " Guided Tour", app, "--tour", "Open the Session Shelf guided tour");
+            foreach (string shortcut in shortcuts)
+            {
+                if (ItemExists(shortcut))
+                    throw new IOException("A shortcut already uses this name: " + shortcut);
+            }
+
+            if (!ItemExists(destination))
+                Directory.Move(staging, destination);
+
+            var created = new Dictionary<string, string>();
+            string pendingReceipt = Path.Combine(root, ".preview17-receipt-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                CreateShortcut(shortcuts[0], app, "", "Open Session Shelf 17");
+                created.Add(shortcuts[0], Fingerprint(shortcuts[0]));
+                CreateShortcut(shortcuts[1], app, "--tour", "Open the Session Shelf guided tour");
+                created.Add(shortcuts[1], Fingerprint(shortcuts[1]));
+                using (var stream = new FileStream(pendingReceipt, FileMode.CreateNew))
+                using (var writer = new StreamWriter(stream))
+                {
+                    foreach (string shortcut in shortcuts)
+                        writer.WriteLine(created[shortcut]);
+                }
+                File.Move(pendingReceipt, Path.Combine(destination, Receipt));
+            }
+            catch
+            {
+                foreach (var shortcut in created)
+                {
+                    if (ItemExists(shortcut.Key) && Fingerprint(shortcut.Key) == shortcut.Value)
+                        File.Delete(shortcut.Key);
+                }
+                throw;
+            }
+            finally
+            {
+                if (File.Exists(pendingReceipt))
+                    File.Delete(pendingReceipt);
+            }
             return app;
         }
         finally
@@ -99,6 +171,157 @@ internal static class Setup
             if (Directory.Exists(staging))
                 Directory.Delete(staging, true);
         }
+    }
+
+    private static string Uninstall(string root, string programs)
+    {
+        CheckDirectory(root);
+        CheckDirectory(programs);
+        string destination = Path.Combine(root, Preview);
+        string[] shortcuts = ShortcutPaths(programs);
+        RequireRegular(destination, true);
+        string staging = NewWorkDirectory(root);
+        try
+        {
+            ExtractPayload(staging);
+            return RemoveVerifiedInstall(staging, destination, shortcuts);
+        }
+        finally
+        {
+            Directory.Delete(staging, true);
+        }
+    }
+
+    private static string RemoveVerifiedInstall(string staged, string installed, string[] shortcuts)
+    {
+        RequireIdenticalTree(staged, installed, true);
+        VerifyShortcuts(shortcuts, Path.Combine(installed, Receipt));
+
+        // Move each verified item out of its live location before deleting any files.
+        // Each holding directory is on the same volume as the corresponding live item.
+        string appHolding = NewWorkDirectory(Path.GetDirectoryName(installed));
+        string shortcutHolding = null;
+        string quarantinedApp = Path.Combine(appHolding, Preview);
+        string[] quarantinedShortcuts = null;
+        var movedShortcuts = new List<int>();
+        bool movedApp = false;
+        bool removing = false;
+        try
+        {
+            shortcutHolding = NewWorkDirectory(Path.GetDirectoryName(shortcuts[0]));
+            quarantinedShortcuts = ShortcutPaths(shortcutHolding);
+            Directory.Move(installed, quarantinedApp);
+            movedApp = true;
+            for (int index = 0; index < shortcuts.Length; index++)
+            {
+                File.Move(shortcuts[index], quarantinedShortcuts[index]);
+                movedShortcuts.Add(index);
+            }
+
+            RequireIdenticalTree(staged, quarantinedApp, true);
+            string receipt = Path.Combine(quarantinedApp, Receipt);
+            string[] shortcutHashes = VerifyShortcuts(quarantinedShortcuts, receipt);
+            string receiptHash = Fingerprint(receipt);
+            removing = true;
+            DeleteVerifiedTree(staged, quarantinedApp);
+            DeleteVerifiedFile(receipt, receiptHash);
+            Directory.Delete(quarantinedApp);
+            for (int index = 0; index < quarantinedShortcuts.Length; index++)
+                DeleteVerifiedFile(quarantinedShortcuts[index], shortcutHashes[index]);
+            return "Session Shelf 17 was removed.";
+        }
+        catch (Exception error)
+        {
+            if (!removing)
+            {
+                try
+                {
+                    foreach (int index in movedShortcuts)
+                        File.Move(quarantinedShortcuts[index], shortcuts[index]);
+                    if (movedApp)
+                        Directory.Move(quarantinedApp, installed);
+                }
+                catch (Exception rollbackError)
+                {
+                    throw new IOException("Setup could not restore the original locations. Check "
+                        + appHolding + " and " + shortcutHolding + ". " + rollbackError.Message, error);
+                }
+                throw;
+            }
+            throw new IOException("Removal stopped. Remaining files may be in " + appHolding
+                + " and " + shortcutHolding + ". " + error.Message, error);
+        }
+        finally
+        {
+            RemoveIfEmpty(shortcutHolding);
+            RemoveIfEmpty(appHolding);
+        }
+    }
+
+    private static void DeleteVerifiedTree(string reference, string installed)
+    {
+        CheckDirectory(installed);
+        RequireDefaultStreamOnly(installed);
+        foreach (string source in Directory.GetFileSystemEntries(reference))
+        {
+            string target = Path.Combine(installed, Path.GetFileName(source));
+            if (Directory.Exists(source))
+            {
+                RequireRegular(target, true);
+                DeleteVerifiedTree(source, target);
+                Directory.Delete(target);
+            }
+            else
+            {
+                DeleteVerifiedFile(target, Fingerprint(source));
+            }
+        }
+    }
+
+    private static void DeleteVerifiedFile(string path, string expectedHash)
+    {
+        CheckDirectory(Path.GetDirectoryName(path));
+        if (Fingerprint(path) != expectedHash)
+            throw ExistingInstall(path);
+        File.Delete(path);
+    }
+
+    private static void RemoveIfEmpty(string path)
+    {
+        if (path == null)
+            return;
+        try { Directory.Delete(path); }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
+    }
+
+    private static string NewWorkDirectory(string parent)
+    {
+        string path = Path.Combine(parent, ".session-shelf-preview17-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(path);
+        RequireRegular(path, true);
+        return path;
+    }
+
+    private static string[] ShortcutPaths(string programs)
+    {
+        return new[] { Path.Combine(programs, AppName + ".lnk"),
+            Path.Combine(programs, AppName + " Guided Tour.lnk") };
+    }
+
+    private static bool ItemExists(string path)
+    {
+        try { File.GetAttributes(path); return true; }
+        catch (FileNotFoundException) { return false; }
+        catch (DirectoryNotFoundException) { return false; }
+    }
+
+    private static void CheckDirectory(string path)
+    {
+        string parent = Path.GetDirectoryName(path);
+        if (parent != null)
+            CheckDirectory(parent);
+        RequireRegular(path, true);
     }
 
     private static void EnsureDirectory(string path)
@@ -143,7 +366,8 @@ internal static class Setup
                 }
 
                 string path = Path.GetFullPath(Path.Combine(staging, Path.Combine(segments)));
-                if (!path.StartsWith(staging + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                if (string.Equals(segments[0], Receipt, StringComparison.OrdinalIgnoreCase)
+                    || !path.StartsWith(staging + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
                     || !paths.Add(path))
                     throw new InvalidDataException("Conflicting filename in the installer payload.");
 
@@ -166,47 +390,103 @@ internal static class Setup
             && "0123456789¹²³".IndexOf(stem[3]) >= 0;
     }
 
-    private static void RequireIdenticalTree(string staged, string installed)
+    private static string Fingerprint(string path)
+    {
+        RequireRegular(path, false);
+        RequireDefaultStreamOnly(path);
+        if ((File.GetAttributes(path) & FileAttributes.ReadOnly) != 0)
+            throw ExistingInstall(path);
+        using (SHA256 hash = SHA256.Create())
+        using (Stream stream = File.OpenRead(path))
+            return Convert.ToBase64String(hash.ComputeHash(stream));
+    }
+
+    private static string[] VerifyShortcuts(string[] shortcuts, string receipt)
+    {
+        RequireRegular(receipt, false);
+        if (new FileInfo(receipt).Length > 128)
+            throw ExistingInstall(receipt);
+        Fingerprint(receipt);
+        string[] hashes = File.ReadAllLines(receipt);
+        if (hashes.Length != shortcuts.Length)
+            throw ExistingInstall(receipt);
+        for (int index = 0; index < hashes.Length; index++)
+        {
+            if (Fingerprint(shortcuts[index]) != hashes[index])
+                throw ExistingInstall(shortcuts[index]);
+        }
+        return hashes;
+    }
+
+    private static void RequireIdenticalTree(string staged, string installed, bool hasReceipt = false)
     {
         RequireRegular(installed, true);
+        RequireDefaultStreamOnly(installed);
         string[] entries = Directory.GetFileSystemEntries(staged);
-        if (entries.Length != Directory.GetFileSystemEntries(installed).Length)
+        if (entries.Length + (hasReceipt ? 1 : 0) != Directory.GetFileSystemEntries(installed).Length)
             throw ExistingInstall(installed);
         foreach (string source in entries)
         {
             string destination = Path.Combine(installed, Path.GetFileName(source));
             if (Directory.Exists(source))
-            {
-                if (!Directory.Exists(destination))
-                    throw ExistingInstall(installed);
                 RequireIdenticalTree(source, destination);
-            }
-            else
-            {
-                if (!File.Exists(destination))
-                    throw ExistingInstall(installed);
-                RequireRegular(destination, false);
-                using (SHA256 hash = SHA256.Create())
-                using (Stream first = File.OpenRead(source))
-                using (Stream second = File.OpenRead(destination))
-                {
-                    if (first.Length != second.Length
-                        || Convert.ToBase64String(hash.ComputeHash(first)) != Convert.ToBase64String(hash.ComputeHash(second)))
-                        throw ExistingInstall(installed);
-                }
-            }
+            else if (Fingerprint(source) != Fingerprint(destination))
+                throw ExistingInstall(installed);
         }
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct StreamData
+    {
+        public long Size;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 296)]
+        public string Name;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr FindFirstStreamW(string path, int level, out StreamData data, int flags);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool FindNextStreamW(IntPtr find, out StreamData data);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool FindClose(IntPtr find);
+
+    private static void RequireDefaultStreamOnly(string path)
+    {
+        const int EndOfFile = 38;
+        StreamData data;
+        IntPtr find = FindFirstStreamW(path, 0, out data, 0);
+        if (find == new IntPtr(-1))
+        {
+            if (Marshal.GetLastWin32Error() == EndOfFile)
+                return;
+            throw ExistingInstall(path);
+        }
+
+        try
+        {
+            do
+            {
+                if (data.Name != "::$DATA")
+                    throw ExistingInstall(path);
+            } while (FindNextStreamW(find, out data));
+            if (Marshal.GetLastWin32Error() != EndOfFile)
+                throw ExistingInstall(path);
+        }
+        finally { FindClose(find); }
     }
 
     private static IOException ExistingInstall(string path)
     {
-        return new IOException("An installation with different files already exists at " + path + ". Setup left it intact.");
+        return new IOException("Setup could not verify this item: " + path
+            + ". Use the original installer for this build and check for modified or extra files.");
     }
 
-    private static void CreateShortcut(string programs, string name, string app, string arguments, string description)
+    private static void CreateShortcut(string path, string app, string arguments, string description)
     {
-        string path = Path.Combine(programs, name + ".lnk");
-        string temporary = Path.Combine(programs, ".session-shelf-" + Guid.NewGuid().ToString("N") + ".lnk");
+        string temporary = Path.Combine(Path.GetDirectoryName(path),
+            ".session-shelf-" + Guid.NewGuid().ToString("N") + ".lnk");
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true));
         try
         {
@@ -224,29 +504,7 @@ internal static class Setup
             {
                 Marshal.FinalReleaseComObject(shortcut);
             }
-
-            try
-            {
-                File.Move(temporary, path);
-            }
-            catch (IOException)
-            {
-                if (!File.Exists(path))
-                    throw;
-                RequireRegular(path, false);
-                dynamic existing = shell.CreateShortcut(path);
-                try
-                {
-                    if (!string.Equals((string)existing.TargetPath, app, StringComparison.OrdinalIgnoreCase)
-                        || !string.Equals((string)existing.WorkingDirectory, Path.GetDirectoryName(app), StringComparison.OrdinalIgnoreCase)
-                        || (string)existing.Arguments != arguments)
-                        throw new IOException("A different shortcut already uses this name: " + path);
-                }
-                finally
-                {
-                    Marshal.FinalReleaseComObject(existing);
-                }
-            }
+            File.Move(temporary, path);
         }
         finally
         {
@@ -261,6 +519,7 @@ internal static class Setup
         private readonly Label status;
         private readonly Button primary;
         private readonly Button close;
+        private readonly Button remove;
         private readonly LinkLabel download;
         private string app;
 
@@ -291,7 +550,7 @@ internal static class Setup
             };
             status = new Label
             {
-                Text = @"Install location: %LOCALAPPDATA%\SessionShelf\Preview16",
+                Text = InitialStatus,
                 Bounds = new Rectangle(33, 148, 466, 96),
                 ForeColor = Color.FromArgb(59, 77, 90)
             };
@@ -320,7 +579,13 @@ internal static class Setup
                 Bounds = new Rectangle(228, 283, 100, 37),
                 DialogResult = DialogResult.Cancel
             };
-            Controls.AddRange(new Control[] { heading, intro, status, download, primary, close });
+            remove = new Button
+            {
+                Text = "Remove Preview 17",
+                Bounds = new Rectangle(33, 283, 171, 37)
+            };
+            remove.Click += RemovePreview;
+            Controls.AddRange(new Control[] { heading, intro, status, download, primary, close, remove });
             AcceptButton = primary;
             CancelButton = close;
         }
@@ -333,9 +598,7 @@ internal static class Setup
                 return;
             }
 
-            primary.Enabled = false;
-            close.Enabled = false;
-            ControlBox = false;
+            SetBusy(true);
             download.Visible = false;
             try
             {
@@ -346,11 +609,11 @@ internal static class Setup
                     return;
                 }
 
-                status.Text = "Installing Session Shelf 16…";
+                status.Text = "Installing Session Shelf 17…";
                 string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SessionShelf");
                 string programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
-                app = await System.Threading.Tasks.Task.Run(() => Install(root, programs));
-                status.Text = "Session Shelf 16 and its guided tour are ready in the Start menu.";
+                app = await System.Threading.Tasks.Task.Run(() => WithSetupLock(() => Install(root, programs)));
+                status.Text = "Session Shelf 17 and its guided tour are ready in the Start menu.";
                 primary.Text = "Open Session Shelf";
             }
             catch (Exception error)
@@ -360,10 +623,45 @@ internal static class Setup
             }
             finally
             {
-                ControlBox = true;
-                close.Enabled = true;
-                primary.Enabled = true;
+                SetBusy(false);
             }
+        }
+
+        private async void RemovePreview(object sender, EventArgs eventArgs)
+        {
+            if (MessageBox.Show(this,
+                "Close Session Shelf 17 and its guided tour before continuing. Remove the verified Preview 17 app files and its two Start menu shortcuts? Settings, session history, backups, older previews, and scheduled tasks will be kept.",
+                Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
+
+            SetBusy(true);
+            download.Visible = false;
+            status.Text = "Checking the Preview 17 installation…";
+            app = null;
+            primary.Text = "Install";
+            try
+            {
+                string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SessionShelf");
+                string programs = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+                status.Text = await System.Threading.Tasks.Task.Run(() => WithSetupLock(() => Uninstall(root, programs)));
+            }
+            catch (Exception error)
+            {
+                status.Text = "Setup could not complete removal.";
+                MessageBox.Show(this, error.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                SetBusy(false);
+            }
+        }
+
+        private void SetBusy(bool busy)
+        {
+            primary.Enabled = !busy;
+            close.Enabled = !busy;
+            remove.Enabled = !busy;
+            ControlBox = !busy;
         }
 
         private void Open(string target)

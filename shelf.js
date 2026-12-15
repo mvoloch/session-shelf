@@ -207,6 +207,7 @@ function row(r, reason = "") {
       : Number.isInteger(r.primaryUid)
         ? "Linked copy"
         : "",
+    r.quiet ? "Quiet · star to restore" : "",
     esc(reason),
   ]
     .filter(Boolean)
@@ -436,6 +437,7 @@ function sessions() {
             ({
               Favorites: r.star && !r.hidden && !r.mirror,
               Running: r.running && !r.hidden && !r.mirror && !r.auto,
+              Quiet: r.quiet && !r.hidden,
               Archived:
                 (r.archived || r.shelved) && !r.mirror && !r.auto && !r.hidden,
               Hidden: r.hidden,
@@ -479,6 +481,7 @@ function sessions() {
             ? btn("nav", "Return to tour", "home")
             : btn("nav", "Connect sources", "connectors", "primary"),
     ) +
+    (!time && !related && !q.value ? sidebarPanel() : "") +
     (time && !related && !q.value
       ? '<div class="filters">' +
         groups
@@ -544,6 +547,7 @@ function sessions() {
             "Unassigned",
             "Running",
             "Favorites",
+            ...(db.sidebar?.enabled ? ["Quiet"] : []),
             "Archived",
             "Hidden",
             "Automations",
@@ -787,7 +791,7 @@ function draw() {
   $("foot").innerHTML =
     '<b><i class="dot pulse"></i>' +
     (db.demo ? "Sample data" : "Local workspace") +
-    "</b><small>Session Shelf · Preview 16</small>";
+    "</b><small>Session Shelf · Preview 17</small>";
   $("crumb").innerHTML =
     "<span>" +
     (Object.keys(names).indexOf(page) < 6 ? "Workspace" : "Maintenance") +
@@ -896,6 +900,16 @@ async function act(a, v) {
     value = $("value")?.value,
     approved = a.startsWith("yes-");
   if (approved) a = a.slice(4);
+  if (a === "sidebar-info") return sidebarInfo();
+  if (a === "sidebar-toggle") {
+    const next = await api("sidebar-set", { enabled: v === "on" });
+    modal.close();
+    set(next);
+    reset("sessions");
+    draw();
+    lastSidebarCheck = Date.now();
+    return;
+  }
   if (a.startsWith("transfer") && !db.tour && r) return transferAction(a, r);
   if (
     db &&
@@ -924,7 +938,7 @@ async function act(a, v) {
     return popup(
       "<h2>Ready for your own workspace?</h2>" +
         note(
-          "Close this tour. Open Session Shelf 16 from Start. Disk tools there act on real files even while examples are visible.",
+          "Close this tour. Open Session Shelf 17 from Start. Disk tools there act on real files even while examples are visible.",
         ) +
         line(
           "Discover",
@@ -967,6 +981,7 @@ async function act(a, v) {
   }
   if (a === "helpPeer") return setupAction("setup-add", "", false);
   if (a === "refresh") {
+    lastSidebarCheck = Date.now();
     const first = !db;
     set(await api("load"));
     if (first && db.needsSetup) return showDiscovery("devices");

@@ -1,10 +1,12 @@
 # Session Shelf
 
-**First visit? [Start the guided tour](START-HERE.md).** Follow [Preview 16 setup](PREVIEW16.md) to install the standalone Windows 11 build. The tour is isolated from real conversations.
+**First visit? [Start the guided tour](START-HERE.md).** Follow [Preview 17 setup](PREVIEW17.md) to install the standalone Windows 11 build. The tour is isolated from real conversations.
+
+Use [Automatic sidebar](PREVIEW17.md#automatic-sidebar) to preview a reversible recent view. See [Update and removal](LIFECYCLE.md) for the Windows installer.
 
 [Prototype acceptance plan](PROTOTYPE.md) covers proposed workflows, safety checks and release criteria.
 
-Find a conversation, follow a topic across tools and see what is taking up disk space. Start with the [Preview 13 pilot guide](PILOT.md) for assessment, organization, protection, recovery and job history. Preview 7 introduced [Discovery](DISCOVERY.md) for Windows and Linux storage and AI tool metadata. Use **Setup → Profiles** and **Connectors** for local T3, Claude and Codex sessions. Open an extracted ChatGPT export from **Connectors**. See the [support matrix](PREVIEW16.md#connectors) before attempting a resume.
+Find a conversation, follow a topic across tools and see what is taking up disk space. Start with the [Preview 13 pilot guide](PILOT.md) for assessment, organization, protection, recovery and job history. Preview 7 introduced [Discovery](DISCOVERY.md) for Windows and Linux storage and AI tool metadata. Use **Setup → Profiles** and **Connectors** for local T3, Claude and Codex sessions. Open an extracted ChatGPT export from **Connectors**. See the [support matrix](PREVIEW17.md#connectors) before attempting a resume.
 
 ## Windows quick start for the earlier Preview 6 package
 

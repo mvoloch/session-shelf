@@ -106,3 +106,11 @@
 !build16.py
 !PREVIEW16.md
 !test_continuity.py
+!sidebar.py
+!test_sidebar.py
+!sidebar.js
+!build17.py
+!PREVIEW17.md
+!test_activity17.py
+!LIFECYCLE.md
+!test_lifecycle.py

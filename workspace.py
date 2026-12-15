@@ -15,6 +15,7 @@ import cleanup
 import connections
 import connectors
 import copy_groups
+import sidebar
 import handoff
 import organization
 import discovery
@@ -115,6 +116,7 @@ class Workspace:
         self.lock=threading.Lock()
         self.vault=None
         self.library=None
+        self.limit=50
         self.sources={}
         self.notice=''
         self.review=None
@@ -170,7 +172,9 @@ class Workspace:
             dirs=projects.inspect(self.root,[])['projects'] if self.root else []
         self.version=uuid.uuid4().hex
         connections.classify(rows)
-        for i,r in enumerate(rows):r['uid']=i
+        for i,r in enumerate(rows):
+            r['uid']=i
+            if r.get('providerStar'):r['pinned']=True
         copy_groups.annotate(rows,self.library.bindings if self.library else {})
         # File readers use the final cwd component as a fallback label. A
         # nested directory is not necessarily the name of its repository.
@@ -190,6 +194,12 @@ class Workspace:
         self.ledger.overlay(rows,profiles)
         settings={} if self.tour else setup_ui.preferences()
         batch=self.ledger.propose(rows,dirs,settings.get('retentionDays',7))
+        key=sidebar.scope(self.library.profiles) if self.library else None
+        policy=sidebar.project(rows,self.ledger.archive,settings.get('retentionDays',7),
+                               sidebar.enabled(self.base,key))
+        policy['available']=bool(key and any(s['tool'] in ('Claude Desktop','T3') for s in self.library.profiles))
+        if self.private:
+            policy['managed']=sidebar.summary(self.care/'sidebar.jsonl')
         self.rows=rows
         self.dirs=dirs
         self.topics=timeline.Timeline(rows)
@@ -199,11 +209,25 @@ class Workspace:
             r.pop("workspacePath",None)
             result.append(dict(r,uid=i,time=t or 0,last=str(r.get('last') or '')[:360]))
         expiry=not self.tour and cleanup.read_json(self.care/'retention.json',{}).get('expire_after_days')==7
-        response=dict(connected=bool(self.library),destinations=settings.get('backupDestinations',[]),needsSetup=not self.tour and not self.private and not (discovery.STATE/'plan.json').exists(),tour=self.tour,batch=batch,expiry=expiry,rules=list(cleanup.RULES),rows=result,version=self.version,folders=dirs,private=bool(self.private),
+        response=dict(sidebar=policy,connected=bool(self.library),destinations=settings.get('backupDestinations',[]),needsSetup=not self.tour and not self.private and not (discovery.STATE/'plan.json').exists(),tour=self.tour,batch=batch,expiry=expiry,rules=list(cleanup.RULES),rows=result,version=self.version,folders=dirs,private=bool(self.private),
                       demo=self.demo,notice=self.private.notice if self.private else self.notice,
                       disk=None if self.tour else disk_info(self.growth),topics=self.topics.suggestions())
         if self.private:response['archives']=self.private.archives()
         return response
+
+    def _refresh_profiles(self, enable=None):
+        ids=[s['id'] for s in self.library.profiles]
+        lib=connectors.Library().load(ids,self.limit)
+        if not lib.rows:
+            raise ValueError('No current data')
+        paths=[entry.path for entry in lib.entries]
+        for row in lib.rows:row['providerStar']=bool(row.get('star'))
+        self.labels(lib.rows,paths)
+        if enable is not None:
+            sidebar.save(self.base,sidebar.scope(lib.profiles),enable)
+        self.library,self.input_paths,self.records=lib,paths,lib.rows
+        self.notice=' '.join(lib.issues)
+        return self._state()
 
     def _dispatch(self,action,a):
         if action=='devices':
@@ -215,6 +239,8 @@ class Workspace:
             return discovery.configure(a['choices'])
         if action=='load':
             if self.private:self.private.reload()
+            if self.library and self.library.profiles:
+                return self._refresh_profiles()
             return self._state()
         if a.get('version')!=self.version:raise RuntimeError('stale')
         if action.startswith('setup-'):
@@ -229,6 +255,9 @@ class Workspace:
         if not self.private and not self.tour:
             if action=='full' and self.library:
                 return self.library.search(a['query'])
+            if action=='sidebar-set' and self.library and self.library.profiles:
+                if type(a['enabled']) is not bool:raise ValueError()
+                return self._refresh_profiles(a['enabled'])
             if action=='connector-list':
                 return connectors.available()
             if action in ('connector-open','connector-export'):
@@ -242,7 +271,9 @@ class Workspace:
                 if not lib.rows:
                     return dict(empty=True,notice=' '.join(lib.issues))
                 paths=[entry.path for entry in lib.entries]
+                for row in lib.rows:row['providerStar']=bool(row.get('star'))
                 self.labels(lib.rows,paths)
+                self.limit=a.get("limit",50)
                 self.records,self.input_paths,self.library=lib.rows,paths,lib
                 self.sources={};self.demo=False
                 self.notice=' '.join(lib.issues)

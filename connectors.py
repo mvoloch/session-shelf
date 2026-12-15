@@ -114,21 +114,59 @@ def candidates(folder, desktop):
 
 
 def desktop_card(path):
-    if path.stat().st_size>4000000:
+    signature = stamp(path)
+    if signature[2] > 4_000_000:
         raise ValueError()
-    data=json.loads(path.read_bytes())
-    ident=data['sessionId']
-    if ident!=path.stem or not connections.UUID.fullmatch(ident.removeprefix('local_')):
+
+    def unique_object(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError('Duplicate session card field')
+            obj[key] = value
+        return obj
+
+    def timestamp(value):
+        if type(value) in (int, float) and value > 0:
+            try:
+                return datetime.fromtimestamp(value / 1000, timezone.utc)
+            except (ValueError, OSError, OverflowError):
+                return None
+        if isinstance(value, str):
+            return t3library._activity_date(value)
+        return None
+
+    data = json.loads(path.read_bytes(), object_pairs_hook=unique_object)
+    if stamp(path) != signature or not isinstance(data, dict):
         raise ValueError()
-    title=data.get('title')
-    if not isinstance(title,str) or not title.strip():
-        title='Untitled Code session'
-    date=datetime.fromtimestamp(data['lastActivityAt']/1000,timezone.utc).isoformat()
-    return dict(workspacePath=data.get('cwd'),source='Claude Desktop',id=ident,title=title[:300],date=date,
-                project=Path(data.get('cwd') or '').name or 'Unassigned',
-                archived=data.get('isArchived') is True,auto=bool(data.get('scheduledTaskId')),
-                pinned=bool(data.get('isPinned')),star=bool(data.get('isStarred')),
-                running=bool(data.get('isRunning')),last='Only the local session card is available.')
+    ident = data.get('sessionId')
+    if ident != path.stem or not connections.UUID.fullmatch(ident.removeprefix('local_')):
+        raise ValueError()
+    title = data.get('title')
+    if not isinstance(title, str) or not title.strip():
+        title = 'Untitled Code session'
+    date = timestamp(data.get('lastActivityAt'))
+    if date is None:
+        raise ValueError('Invalid lastActivityAt')
+
+    dates = [date, timestamp((signature[3] + 999_999) // 1_000_000)]
+    dates.extend(timestamp(data[key]) for key in ('createdAt', 'updatedAt', 'lastMessageAt', 'lastFocusedAt', 'lastTurnEdgeAt', 'latestUserFrameAt')
+                 if data.get(key) is not None)
+    evidence = {'ambiguous': True} if None in dates else {'last_activity': max(dates).isoformat()}
+    status = data.get('status')
+    if status is not None and (not isinstance(status, str) or status.casefold() not in (
+            'idle', 'completed', 'done', 'stopped', 'closed', 'ended', 'failed', 'cancelled')):
+        evidence['ambiguous'] = True
+    return dict(workspacePath=data.get('cwd'), source='Claude Desktop', id=ident, title=title[:300],
+                date=date.isoformat(), project=Path(data.get('cwd') or '').name or 'Unassigned',
+                archived=bool(data.get('isArchived')), auto=bool(data.get('scheduledTaskId')),
+                pinned=bool(data.get('isPinned') or data.get('pinCopyId')), star=bool(data.get('isStarred')),
+                running=bool(data.get('isRunning')), live=bool(data.get('isActive')),
+                pending=any(data.get(key) for key in ('pendingFirstStart', 'interruptedAwaitingPerson',
+                                                      'pendingApprovalCount', 'pendingUserInputCount', 'isStreaming', 'hasPendingApproval')),
+                dependent=data.get('prState') not in (None,'CLOSED','MERGED') or 'worktrees' in Path(data.get('cwd') or '').parts or any(data.get(key) for key in ('worktreePath', 'worktreeName', 'parentSessionId',
+                                                        'dependencyIds', 'scheduledRunContinued')),
+                last='Only the local session card is available.', **evidence)
 
 
 def protocol():

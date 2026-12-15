@@ -31,11 +31,16 @@ def dispatch(w, action, a):
         raise RuntimeError('Paused')
     if action == 'batch':
         ids = a['ids']
-        if w.private:
+        if w.private or (getattr(w,'library',None) and w.library.profiles):
             old = w.ledger
-            w.private.reload()
-            w._state()
+            stamps = [row.get('last_activity') for row in w.rows]
+            if w.private:
+                w.private.reload()
+                w._state()
+            else:
+                w._refresh_profiles()
             if any(type(i) != int or not 0 <= i < min(len(old.keys), len(w.ledger.keys))
+                   or stamps[i]!=w.rows[i].get('last_activity')
                    or old.keys[i] != w.ledger.keys[i] or old.offers.get(i) != w.ledger.offers.get(i)
                    or (i in old.archive) != (i in w.ledger.archive) for i in ids):
                 raise ValueError('Refresh the workspace')

@@ -74,7 +74,7 @@ function libraryView() {
             btn("library-open", "Read selected", "", "primary") +
             "</div>" +
             note(
-              "T3 includes all local threads. Search covers titles, projects, IDs and excerpts. Reconnect to refresh. Reading replaces this view and leaves original files in place.",
+              "T3 includes all local threads. Search covers titles, projects, IDs and excerpts. Refresh to check connected profiles again. Reading replaces this view and leaves original files in place.",
             )
           : ""),
     ) +
