@@ -7,6 +7,7 @@ from tkinter import filedialog, messagebox, simpledialog, ttk
 import cleanup
 import growth
 import resume_view
+import timeline
 import native
 import projects
 import review
@@ -47,6 +48,7 @@ def gui(test=False):
         return f
     page=tab('Conversas e cofre')
     resume_update,resume_tree=resume_view.panel(tab('Onde parei'))
+    topic_update,topic_tree,follow_topic,_=timeline.panel(tab('Linha do tempo'))
     org=tab('Projetos')
     review_tab=tab('Revisar arquivos')
     care=tab('Limpeza')
@@ -81,6 +83,7 @@ def gui(test=False):
     ttk.Checkbutton(search,text='Última por projeto',variable=latest).pack(side='left')
     t=grid(page,[('Data',150),('Origem',115),('Projeto',200),('Assunto',520)])
     rows=catalog(Path(__file__).with_name('example.jsonl'))
+    topic_update(rows)
     resume_update([dict(row,running=False) for row in rows])
     def refresh(*args):
         t.delete(*t.get_children())
@@ -107,6 +110,7 @@ def gui(test=False):
             if not records:
                 return
         rows[:]=records
+        topic_update(rows)
         resume_update([dict(row,running=False) for row in rows])
         query.set('')
         status.set(f'{len(rows)} registros locais. O cofre guarda arquivos inteiros selecionados na operação.')
@@ -210,7 +214,10 @@ def gui(test=False):
     button(start,'Medir caches locais',enable)
     if test:
         root.update()
-        assert t.get_children() and len(tabs.tabs())==6
+        assert t.get_children() and len(tabs.tabs())==7
+        topic_tree.selection_set('4')
+        follow_topic()
+        assert topic_tree.exists('2') and topic_tree.exists('5')
         root.destroy()
         return
     root.mainloop()

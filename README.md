@@ -1,5 +1,9 @@
 # Session Shelf
 
+Preview 4 adds **Linha do tempo**. Pick a recurring phrase or type a topic, optionally filter by project, and choose the date order. Select a conversation and click **Seguir este assunto** to explore across providers. Use **Limpar** to start over. Dates describe the available session record, not individual turns.
+
+Explicit links require unique IDs from the same source. Separate lexical suggestions require two or more shared terms and a weighted Jaccard score of at least 0.18 on titles and available request excerpts. Suggestions show the matching words. No transitive guesses, automatic renaming or changes to provider data. Suggestions can miss synonyms and include false matches. Keep personal and corporate catalogs separate.
+
 **Onde parei** shows recent work by project and source without manual pins. Search includes the last available request. Catalogs can optionally supply a string `parent` containing a session ID from the same source and a short string `last`. The previous conversation button follows unambiguous links only. Use one account per catalog. Imported data never asserts live activity. No changes are made to provider sidebars.
 
 Preview 3 adds local disk change tracking. In **Uso do espaço**, choose **Medir pasta** twice for the same folder at different times. Compare matching files or folder totals. Each scan records paths for files of at least 1 MiB, logical sizes, folder totals and disk free space. The last 48 snapshots are private in the user's .session-shelf/growth directory. Do not share them. No scheduler is installed. Scanning a large directory may take a while.

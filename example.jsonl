@@ -3,3 +3,4 @@
 {"date":"2026-01-01","source":"Claude","id":"demo-b","project":"Garden","title":"Seeds"}
 {"date":"2026-01-01","source":"Claude","id":"demo-c","project":"Library","title":"Books"}
 {"date":"2026-01-05","source":"Claude","id":"demo-d","project":"Garden","title":"Planting calendar","parent":"demo-b","last":"When should I plant the herbs?"}
+{"date":"2026-01-06","source":"Codex","id":"demo-e","project":"Garden","title":"Planting calendar for herbs","last":"Plant the herbs in March"}
