@@ -1,5 +1,7 @@
 # Session Shelf
 
+[Prototype acceptance plan](PROTOTYPE.md) covers proposed workflows, safety checks and release criteria.
+
 Find a conversation, follow a topic across tools and see what is taking up disk space. Preview 6 is a local Windows desktop app with an English interface.
 
 ## Windows quick start
