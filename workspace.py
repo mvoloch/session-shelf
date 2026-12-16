@@ -252,6 +252,10 @@ class Workspace:
                 return self._refresh_profiles()
             return self._state()
         if a.get('version')!=self.version:raise RuntimeError('stale')
+        if action=='daily-status' and not self.tour:
+            import scheduler
+            info=scheduler.manage('status',care=True)
+            return info['state'] == 'installed' and info.get('enabled',False)
         if action=='daily' and not self.tour:
             return daily.process(self, self._state(), a)
         if action.startswith('setup-'):

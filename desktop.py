@@ -15,6 +15,9 @@ if __name__ == '__main__':
     if sys.argv[1:] == ['--tour']:
         import tour
         tour.run()
+    elif sys.argv[1:] == ['--daily-care']:
+        import background
+        sys.exit(background.run())
     elif sys.argv[1:] == ['--tick']:
         from jobs import Jobs
         sys.exit(2 if Jobs().run() == 'partial' else 0)

@@ -1,12 +1,12 @@
-# Session Shelf 25
+# Session Shelf 26
 
-**Home → Daily care → Set up** is optional. Choose older chats, one cache or log folder, or both. **Save and run now** starts immediately and replaces your previous choices. Then Shelf checks once per local day on open, refresh or connection. Leave it off if another utility handles that folder. **Manage → Turn off** stops future runs.
+**Home → Daily care → Set up** is optional. Select the work and choose an hour. **Save schedule** lets Windows run Daily care even with Shelf closed, only while you are signed in. The default **Save and run now** keeps checks inside Shelf. Choose **Manage → Turn off** before removing or switching installations.
 
-Install **SessionShelf-Setup-25.exe** from the private Windows release after checking its SHA-256. This build is unsigned. Stop if blocked. See [requirements and removal](PREVIEW25.md).
+Install **SessionShelf-Setup-26.exe** from the private Windows release after checking its SHA-256. This build is unsigned. Stop if blocked. See [requirements and removal](PREVIEW26.md).
 
 ## Start with the workspace check
 
-Home shows up to two recommendations first. Expand the remaining suggestions or use **Check again** to refresh. **Partial check** means some paths could not be assessed. Review proposed actions before confirming. Opening the app does not move files. For scope and priority see [Workspace check](PREVIEW25.md#automatic-workspace-check).
+Home shows up to two recommendations first. Expand the remaining suggestions or use **Check again** to refresh. **Partial check** means some paths could not be assessed. Review proposed actions before confirming. Opening the app does not move files. For scope and priority see [Workspace check](PREVIEW26.md#automatic-workspace-check).
 
 ## Organize
 
@@ -18,9 +18,9 @@ Choose **Clean up → Scan known folders**. Review the groups with eligible file
 
 ## Find a conversation
 
-1. Open **Session Shelf 25**. Type a topic and press Enter. You can also try a sample chat without opening any accounts.
+1. Open **Session Shelf 26**. Type a topic and press Enter. You can also try a sample chat without opening any accounts.
 2. Shelf searches the current library or opens previously authorized accounts. If prompted, select only accounts you recognize. Choose **Search selected accounts**. Remembering accounts is optional on a fresh install. During this pilot use disposable profiles.
 3. Click a title or press Enter in the results search field to open the first match. Use **Read conversation** for available text. Some accounts provide titles only. Check the destination before opening an original app.
 4. **More actions** includes project labels and related conversations. Press Escape to return. **Show all matches** keeps your search. **Change accounts** reopens the account picker in the quick results view.
 
-Search covers titles, projects and previews first. For a phrase buried in an older message, use the message search in results with at least three characters. Some sources have file, time and text limits. Outside the sample tour, disk tools act on real files. See [the pilot](PILOT25.md).
+Search covers titles, projects and previews first. For a phrase buried in an older message, use the message search in results with at least three characters. Some sources have file, time and text limits. Outside the sample tour, disk tools act on real files. See [the pilot](PILOT26.md).

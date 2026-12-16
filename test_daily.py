@@ -69,7 +69,8 @@ class DailyTest(unittest.TestCase):
         self.assertFalse(self.old.exists())
         self.make(1)
         with patch('daily.date') as clock:
-            clock.today.return_value.isoformat.return_value = '2099-12-01'
+            from datetime import date
+            clock.today.return_value = date(2099,12,1)
             self.load()
         self.assertFalse(self.old.exists())
 

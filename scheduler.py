@@ -19,6 +19,10 @@ $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 if ($sid -in @('S-1-5-18', 'S-1-5-19', 'S-1-5-20')) { throw 'Use an interactive user.' }
 $name = 'Session Shelf Daily Assessment ' + $sid + ' ' + $r.installation
 $source = 'Session Shelf daily assessment v1 ' + $r.installation
+if ($r.care) {
+    $name = 'Session Shelf Daily Care ' + $sid + ' ' + $r.installation
+    $source = 'Session Shelf daily care v1 ' + $r.installation
+}
 $service = New-Object -ComObject Schedule.Service
 $service.Connect()
 $folder = $service.GetFolder('\')
@@ -143,7 +147,15 @@ def _native(request):
     return json.loads(process.stdout)
 
 
-def manage(command, *, apply=False):
+CARE_ENTRY = Path(__file__).resolve().with_name('desktop.py')
+
+
+def care_id():
+    entry = Path(sys.executable).resolve() if getattr(sys,'frozen',False) else CARE_ENTRY.resolve()
+    return hashlib.sha256(os.path.normcase(str(entry)).encode()).hexdigest()[:20]
+
+
+def manage(command, *, apply=False, care=False):
     """Only an explicit apply request can install or remove the owned task."""
     if sys.platform != 'win32':
         raise RuntimeError('The desktop scheduler requires Windows.')
@@ -153,6 +165,7 @@ def manage(command, *, apply=False):
     jobs = Path(__file__).resolve().with_name('jobs.py')
     pythonw = Path(sys.executable).with_name('pythonw.exe').resolve()
     frozen = getattr(sys,'frozen',False)
+    if care: jobs = CARE_ENTRY.resolve()
     if frozen:
         pythonw = jobs = Path(sys.executable).resolve()
     if command == 'install':
@@ -161,12 +174,21 @@ def manage(command, *, apply=False):
         if '%' in str(jobs) or '%' in str(pythonw):
             raise ValueError('Task Scheduler expands percent signs in action paths.')
     arguments = '--tick' if frozen else subprocess.list2cmdline(['-B', str(jobs), 'tick'])
+    if care:
+        flags = ['-I','-B'] if jobs.suffix == '.pyw' else ['-B']
+        arguments = '--daily-care' if frozen else subprocess.list2cmdline([*flags, str(jobs), '--daily-care'])
     installation = hashlib.sha256(os.path.normcase(str(jobs)).encode()).hexdigest()[:20]
     request = dict(command=command, apply=apply, installation=installation,
                    pythonw=str(pythonw), arguments=arguments, directory=str(jobs.parent))
     if command == 'install':
         start = datetime.now().replace(second=0, microsecond=0).isoformat()
         request['xml'] = _task_xml(pythonw, arguments, jobs.parent, start)
+    if care:
+        request['care'] = True
+        if command == 'install':
+            start = datetime.now().replace(minute=0,second=0,microsecond=0).isoformat()
+            request['xml'] = _task_xml(pythonw, arguments, jobs.parent, start).replace(
+                'Report-only daily assessment for this user.', 'Run opted-in Daily care for this user.')
     result = _native(request)
     if apply and result['state'] == 'conflict':
         raise RuntimeError('The existing task does not belong to this installation.')

@@ -1,8 +1,10 @@
-"""Opt-in daily care on open. No resident task or native app edits."""
+"""Opt-in daily care on open or via Task Scheduler. No resident service or native app edits."""
 from datetime import date
 from pathlib import Path
 import uuid
 
+import background
+import scheduler
 import cleanup
 import maintenance
 import operations
@@ -45,7 +47,13 @@ def status(w):
     try:
         p = read(w)
         key = scope(w)
+        cutoff = date.today().toordinal()-6
+        week = [v for v in p.get('history', []) if cutoff <= v['day'] <= cutoff+6]
+        totals = {k:sum(v.get(k,0) for v in week) for k in ('chats','files','raw','packed')}
         return dict(revision=p.get('revision'), chats=bool(p.get('scope')),
+                    hour=p.get('hour'), other=bool(p.get('owner') and p['owner']!=scheduler.care_id()),
+                    temporary=bool(w.library and w.library.temporary is not None),
+                    alert=p.get('alert'), week=totals,
                     available=bool(key), matches=bool(key and key == p.get('scope')),
                     group=p.get('group'), last=p.get('last'), groups=groups(w),
                     days=p.get('days'), paused=bool(p and operations.Jobs().settings()['paused']))
@@ -53,7 +61,7 @@ def status(w):
         return dict(error=True)
 
 
-def process(w, state, request=None):
+def process(w, state, request=None, *, worker=None):
     if w.tour:
         raise PermissionError()
     folder = w.base/'daily-care'
@@ -62,7 +70,15 @@ def process(w, state, request=None):
         return state
     with cleanup.lock(folder):
         p = read(w)
+        if worker is not None:
+            if (worker != p.get('revision') or not background.due(p, background.datetime.now())
+                    or (p.get('scope') and p.get('chatDay','') < date.today().isoformat()
+                        and scope(w) != p['scope'])):
+                return state
+        elif request is None and p.get('owner'):
+            return state
         if request is not None:
+            old = p
             if request['revision'] != p.get('revision'):
                 raise ValueError('Refresh before changing daily care')
             if request['mode'] == 'off':
@@ -77,8 +93,22 @@ def process(w, state, request=None):
                          days=state['dailyDays'], last=p.get('last'))
             else:
                 raise ValueError()
+            p['history'] = old.get('history', [])
+            created = background.configure(w, old, p, request)
             p['revision'] = uuid.uuid4().hex
-            cleanup.write_json(path, p)
+            if p.get('owner'):
+                for part in ('chatDay','fileDay'):
+                    if part in old:
+                        p[part] = old[part]
+            try:
+                cleanup.write_json(path, p)
+            except Exception:
+                if created:
+                    scheduler.manage('remove', care=True, apply=True)
+                raise
+            if p.get('owner'):
+                state['daily'] = status(w)
+                return state
         today = date.today().isoformat()
         chats = bool(p.get('scope') and p['scope'] == scope(w) and p.get('chatDay','') < today)
         files = bool(p.get('group') and p.get('fileDay','') < today)
@@ -88,6 +118,9 @@ def process(w, state, request=None):
         last = p.get('last') or {}
         if last.get('date') != today or request is not None:
             last = dict(date=today)
+        p.pop('alert', None)
+        entry = dict(day=date.today().toordinal())
+        p['history'] = [v for v in p.get('history',[]) if v['day']>=entry['day']-6][-179:] + [entry]
         p.update(last=last, revision=uuid.uuid4().hex)
         # Claim before any change. Do not repeat interrupted runs.
         if chats:
@@ -104,7 +137,7 @@ def process(w, state, request=None):
                     last['chats'] = 'Review settings'
                 elif ids:
                     state = operations.dispatch(w, 'batch', dict(mode='shelve', ids=ids, dailyScope=p['scope'], days=p['days']))
-                    last['chats'] = len(ids)
+                    entry['chats'] = last['chats'] = len(ids)
                     last['batch'] = state['batch']['undo']
                 else:
                     last['chats'] = 0
@@ -114,7 +147,7 @@ def process(w, state, request=None):
             cleanup.write_json(path, p)
         if files:
             try:
-                last['files'] = quarantine(w, p)
+                last['files'] = quarantine(w, p, entry)
             except Exception:
                 last['files'] = 'Check quarantine'
             cleanup.write_json(path, p)
@@ -122,7 +155,7 @@ def process(w, state, request=None):
         return state
 
 
-def quarantine(w, plan):
+def quarantine(w, plan, entry):
     group = plan['group']
     if group not in groups(w) or plan['rule'] != list(cleanup.RULES[group]):
         return 'Protected or unavailable'
@@ -135,6 +168,7 @@ def quarantine(w, plan):
             event['skipped'] = True
             return 'Paused or protected'
         result = maintenance.apply(home, w.care, group, review['token'], daily=True)['stats']
+        entry.update(files=result['count'], raw=result['removed'], packed=result['packed'])
         event.update(count=result['count'], partial=bool(result['skipped'] or result['errors']))
         if event['partial']:
             return str(result['count']) + ' moved, check quarantine'

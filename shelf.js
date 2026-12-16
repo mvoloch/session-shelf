@@ -436,15 +436,20 @@ function dailyEntry() {
   const d = db.daily;
   if (!d || db.tour) return "";
   const on = d.chats || d.group;
-  const label = d.error
-    ? "Check settings"
-    : !on
-      ? "Off"
-      : d.paused
-        ? "Paused"
-        : d.chats && !d.matches
-          ? "Waiting for profiles"
-          : "On";
+  const label =
+    d.error ||
+    d.alert ||
+    ([d.last?.files, d.last?.chats].some((v) => typeof v === "string") && on)
+      ? "Check settings"
+      : !on
+        ? "Off"
+        : d.paused
+          ? "Paused"
+          : d.hour != null
+            ? "Scheduled · " + String(d.hour).padStart(2, "0") + ":00"
+            : d.chats && !d.matches
+              ? "Waiting for profiles"
+              : "On";
   return (
     '<div class="advice"><div><b>Daily care · ' +
     label +
@@ -480,7 +485,30 @@ function dailyDialog(message = "") {
     )
     .join("");
   popup(
-    "<h2>Daily care</h2><p>Runs once a day when you open or refresh Shelf. Chat organization waits for the same profiles to connect. Nothing runs while Shelf is closed.</p>" +
+    "<h2>Daily care</h2>" +
+      (d.other
+        ? "<p>Manage the schedule in the installation where you created it.</p>"
+        : "") +
+      (d.alert
+        ? "<p role='alert'>The last background check failed. Check saved profiles and folder access, then save again.</p>"
+        : "") +
+      '<div class="dailyChoice"><label><b>When should Shelf run?</b><select id="dailyHour"><option value="">When I open or refresh Shelf</option>' +
+      Array.from(
+        { length: 24 },
+        (_, i) =>
+          '<option value="' +
+          i +
+          '" ' +
+          (i === d.hour ? "selected" : "") +
+          ">" +
+          String(i).padStart(2, "0") +
+          ":00 daily · even with Shelf closed</option>",
+      ).join("") +
+      "</select></label><small>Scheduled care uses Windows Task Scheduler while you are signed in. If you miss the hour, it checks again at sign-in and hourly. Times are local.</small>" +
+      (d.temporary
+        ? "<small>Save your chat profiles before scheduling chat organization. One-time connections stay private.</small>"
+        : "") +
+      "</div>" +
       (message ? '<p role="status"><b>' + esc(message) + "</b></p>" : "") +
       (d.paused
         ? "<p>Paused in Activity. Resume there to run daily care.</p>"
@@ -493,6 +521,17 @@ function dailyDialog(message = "") {
             ? btn("ops-undo", "Undo chat archive")
             : "") +
           "</div>"
+        : "") +
+      (d.week && d.last
+        ? '<div class="dailyChoice"><b>Last 7 days</b><small>' +
+          num(d.week.chats) +
+          " archived · " +
+          num(d.week.files) +
+          " quarantined · " +
+          size(d.week.raw) +
+          " before compression, " +
+          size(d.week.packed) +
+          " in new archives. Disk space may differ.</small></div>"
         : "") +
       '<div class="dailyChoice"><b>Organize conversations</b>' +
       (d.available
@@ -524,9 +563,14 @@ function dailyDialog(message = "") {
         : "") +
       '<div class="dailyButtons">' +
       btn("close", "Cancel") +
-      (on ? btn("daily-off", "Turn off") : "") +
-      (!d.paused && (d.available || options)
-        ? btn("daily-save", "Save and run now", "", "primary")
+      (on && !d.other ? btn("daily-off", "Turn off") : "") +
+      (!d.other && !d.paused && (d.available || options)
+        ? btn(
+            "daily-save",
+            d.hour != null ? "Save schedule" : "Save and run now",
+            "",
+            "primary",
+          )
         : "") +
       "</div>",
   );
@@ -1915,7 +1959,7 @@ function draw() {
       : db.demo
         ? "No chats connected"
         : "Local workspace") +
-    "</b><small>Session Shelf · Preview 25</small>";
+    "</b><small>Session Shelf · Preview 26</small>";
   $("crumb").innerHTML =
     ([
       "vault",
@@ -2130,21 +2174,44 @@ function confirmAction(title, description, a, v) {
 
 async function act(a, v) {
   if (busy) return;
-  if (a === "daily-open") return dailyDialog();
+  if (a === "daily-open") {
+    if (db.daily.hour != null && !db.daily.other) {
+      try {
+        if (!(await api("daily-status")))
+          return dailyDialog(
+            "Windows schedule missing or disabled. Turn off and set up again.",
+          );
+      } catch {
+        return dailyDialog("Could not verify the Windows schedule.");
+      }
+    }
+    return dailyDialog();
+  }
   if (a === "daily-save" || a === "daily-off") {
     const chats = !!$("dailyChats")?.checked,
       group = $("dailyGroup")?.value || null;
     const off = a === "daily-off";
+    const hour =
+      off || $("dailyHour").value === "" ? null : Number($("dailyHour").value);
+    if (hour != null && chats && db.daily.temporary)
+      return dailyDialog("Save your profiles first or schedule files only.");
     if (!off && !chats && !group)
       return dailyDialog("Select a chat or file routine first.");
-    set(
-      await api("daily", {
-        mode: off ? "off" : "save",
-        chats,
-        group,
-        revision: db.daily.revision,
-      }),
-    );
+    try {
+      set(
+        await api("daily", {
+          mode: off ? "off" : "save",
+          chats,
+          group,
+          hour,
+          revision: db.daily.revision,
+        }),
+      );
+    } catch {
+      return dailyDialog(
+        "Could not verify this change. Refresh Shelf and check the Windows schedule and saved profiles before trying again.",
+      );
+    }
     try {
       care = await api("checkup");
     } catch {
@@ -2152,7 +2219,11 @@ async function act(a, v) {
     }
     draw();
     return dailyDialog(
-      off ? "Daily care is off." : "Settings saved. Check the results below.",
+      off
+        ? "Daily care is off."
+        : hour != null
+          ? "Schedule saved. You can close Shelf."
+          : "Settings saved. Check the results below.",
     );
   }
   if (a === "exit-examples") toolsVisible = false;
@@ -2299,7 +2370,7 @@ async function act(a, v) {
         note(
           examplesOpen
             ? "Exit examples to return to your own workspace."
-            : "Open Session Shelf 25 from Start to connect your own apps.",
+            : "Open Session Shelf 26 from Start to connect your own apps.",
         ) +
         line(
           "Discover",
@@ -2683,6 +2754,14 @@ function fail(e) {
       empty("Workspace unavailable", msg) + btn("refresh", "Retry");
   else toast(msg);
 }
+modal.addEventListener("change", (e) => {
+  if (e.target.id === "dailyHour") {
+    const button = modal.querySelector('[data-action="daily-save"]');
+    if (button)
+      button.textContent =
+        e.target.value === "" ? "Save and run now" : "Save schedule";
+  }
+});
 modal.onclose = () => {
   if (!modal.open) modal.replaceChildren();
 };

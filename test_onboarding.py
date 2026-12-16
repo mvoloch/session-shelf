@@ -183,6 +183,29 @@ class OnboardingTest(unittest.TestCase):
             page.locator('dialog h2',has_text='Last batch undone').wait_for()
             self.assertFalse(page.evaluate('!!db.rows[0].shelved'))
             self.assertFalse(bridge.call('load',{})['value']['rows'][0].get('shelved'))
+            with patch('scheduler.manage',return_value={'state':'installed','enabled':True}) as schedule:
+                import background
+                saved['setup']['preferences']['indexText'] = True
+                plan.write_text(json.dumps(saved))
+                service = bridge._service
+                self.assertTrue(bridge.call('connector-open',dict(version=service.version,ids=['t3'],limit=250))['ok'])
+                click('close')
+                page.locator('nav [data-v=home]').click()
+                click('refresh')
+                click('daily-open')
+                page.locator('#dailyHour').select_option('0')
+                self.assertEqual(page.locator('[data-action=daily-save]').inner_text(),'Save schedule')
+                click('daily-save')
+                page.locator('dialog').get_by_text('Schedule saved.',exact=False).wait_for()
+                schedule.assert_called_once_with('install',care=True,apply=True)
+                with patch('daily.date') as clock:
+                    from datetime import date
+                    clock.today.return_value=date(2099,1,2)
+                    with patch('background.datetime') as now:
+                        from datetime import datetime
+                        now.now.return_value=datetime(2099,1,2,10)
+                        self.assertEqual(background._run(),0)
+                self.assertTrue(bridge.call('load',{})['value']['rows'][0].get('shelved'))
 
     def test_workspace_navigation(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
