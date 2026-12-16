@@ -252,6 +252,35 @@ class Workspace:
                 return self._refresh_profiles()
             return self._state()
         if a.get('version')!=self.version:raise RuntimeError('stale')
+        if action=='space-sample' and not self.tour:
+            import space_review
+            return space_review.sample()
+        if action=='space-scan' and not self.tour:
+            import space_review
+            chosen=self.choose(True)
+            if not chosen:return None
+            deep = a.get('deep') is True
+            if deep and a.get('compare'):raise ValueError()
+            result=space_review.scan(chosen[0], a.get('compare') is True,
+                                     max_files=2000000 if deep else 200000)
+            result['ticket']=uuid.uuid4().hex
+            self.space_result=result
+            return result
+        if action=='space-show' and not self.tour:
+            import assessment
+            result=getattr(self,'space_result',None)
+            if not result or a['ticket']!=result['ticket']:
+                raise ValueError()
+            row,index=a['row'],a['index']
+            if any(type(n)!=int or n<0 for n in (row,index)):raise ValueError()
+            path=Path(result['items'][row]['paths'][index])
+            folder=path.parent
+            if not path.is_relative_to(Path(result['root'])):raise ValueError()
+            if path==Path(result['root']):folder=path
+            info,reason=assessment._root_info(folder,assessment._mounts())
+            if reason or not info:raise ValueError()
+            os.startfile(str(folder),'explore')
+            return True
         if action=='daily-status' and not self.tour:
             import scheduler
             info=scheduler.manage('status',care=True)

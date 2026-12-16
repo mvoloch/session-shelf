@@ -224,7 +224,7 @@ def _fingerprint(path, expected, mounts):
     return digest.hexdigest()
 
 
-def scan(roots: list[Path], *, max_files=200000, hash_duplicates=False) -> dict:
+def scan(roots: list[Path], *, max_files=200000, hash_duplicates=False, observer=None) -> dict:
     """Measure regular files under local roots.
 
     Counts logical bytes per observed file name and allocated bytes once per
@@ -293,6 +293,8 @@ def scan(roots: list[Path], *, max_files=200000, hash_duplicates=False) -> dict:
                     if expected_dir in directories:
                         continue
                     directories.add(expected_dir)
+                if observer is not None:
+                    observer.folder(folder)
                 with os.scandir(folder) as entries:
                     for entry in entries:
                         if entries_seen >= entries_limit:
@@ -348,6 +350,8 @@ def scan(roots: list[Path], *, max_files=200000, hash_duplicates=False) -> dict:
                                 for totals in (result, group):
                                     totals['allocated'] += allocation
                         protection = _protection(path)
+                        if observer is not None:
+                            observer.file(path, info, allocation if unique else None, protection)
                         if protection:
                             finding(path, 'Protected', protection, info.st_size)
                         else:

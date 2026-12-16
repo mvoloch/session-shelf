@@ -1042,3 +1042,10 @@ dialog .flex {row-gap:10px}
 .dailyChoice select { width:100%; max-width:100%; min-width:0 }
 .dailyChoice small { line-height:1.5; color:#53617a }
 .dailyButtons { display:flex; flex-wrap:wrap; gap:10px; justify-content:flex-end }
+
+.spacePath,.spaceItem summary { overflow-wrap:anywhere; min-width:0; user-select:text }
+.spaceItem { padding:16px 0; border-top:1px solid #dce2ee }
+.spaceItem summary { cursor:pointer; font-weight:600 }
+.spaceItem .advice { gap:12px; font-size:14px }
+.spaceItem button { flex-shrink:0 }
+.spaceFilters { display:flex; flex-wrap:wrap; margin:12px 0 }

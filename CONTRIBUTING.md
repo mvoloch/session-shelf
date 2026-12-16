@@ -10,4 +10,4 @@ Start with the person's goal. Use the same English name in navigation, headings,
 
 Before a change, say where it applies (Shelf, the original app or files on disk), what will happen and whether it can be undone. Name the action on the confirmation button. Keep warnings visible, including partial coverage and recovery deadlines. Show the outcome where the user is looking, even inside a dialog.
 
-Check the smallest supported window and a wide one. Use the keyboard, cancel midway and retry. Verify the search survives a switch to Timeline. Run the [first visit pilot](PILOT26.md) with someone new before claiming that the experience is intuitive. Record where they hesitate without collecting private content.
+Check the smallest supported window and a wide one. Use the keyboard, cancel midway and retry. Verify the search survives a switch to Timeline. Run the [first visit pilot](PILOT27.md) with someone new before claiming that the experience is intuitive. Record where they hesitate without collecting private content.

@@ -1,18 +1,20 @@
 # Session Shelf
 
+**Start here → Home → Find wasted space → Try sample files.** No account required. Look for the two matching notes, then choose **Scan another folder** to review a local folder. Nothing is deleted or uploaded by Disk review. [Pilot checklist](PILOT27.md).
+
 **Home → Daily care → Set up** is optional. Select the work and choose an hour. **Save schedule** lets Windows run Daily care even with Shelf closed, only while you are signed in. The default **Save and run now** keeps checks inside Shelf. Choose **Manage → Turn off** before removing or switching installations.
 
-**Workspace check** ranks cleanup and organization suggestions at startup. Review one recommendation or choose **Organize** or **Clean up** directly. [First visit pilot](PILOT26.md).
+**Workspace check** ranks cleanup and organization suggestions at startup. Review one recommendation or choose **Organize** or **Clean up** directly. [First visit pilot](PILOT27.md).
 
-[Optional original sidebars](PILOT26.md) · Windows pilot for disposable profiles only. Off by default. Confirming an archive changes the selected app.
+[Optional original sidebars](PILOT27.md) · Windows pilot for disposable profiles only. Off by default. Confirming an archive changes the selected app.
 
-**First visit? [Start the guided tour](START-HERE.md).** Follow [Preview 26 setup](PREVIEW26.md) to install the standalone Windows 11 build. The tour is isolated from real conversations.
+**First visit? [Start the guided tour](START-HERE.md).** Follow [Preview 27 setup](PREVIEW27.md) to install the standalone Windows 11 build. The tour is isolated from real conversations.
 
-Use [Automatic sidebar](PREVIEW26.md#automatic-sidebar) to preview a reversible recent view. See [Update and removal](LIFECYCLE.md) for the Windows installer.
+Use [Automatic sidebar](PREVIEW27.md#automatic-sidebar) to preview a reversible recent view. See [Update and removal](LIFECYCLE.md) for the Windows installer.
 
 [Prototype acceptance plan](PROTOTYPE.md) covers proposed workflows, safety checks and release criteria.
 
-Find a conversation, follow a topic across tools and see what is taking up disk space. Start with the [Preview 13 pilot guide](PILOT.md) for assessment, organization, protection, recovery and job history. Preview 7 introduced [Discovery](DISCOVERY.md) for Windows and Linux storage and AI tool metadata. Use **Setup → Profiles** and **Connectors** for local T3, Claude and Codex sessions. Open an extracted ChatGPT export from **Connectors**. See the [support matrix](PREVIEW26.md#connectors) before attempting a resume.
+Find a conversation, follow a topic across tools and see what is taking up disk space. Start with the [Preview 13 pilot guide](PILOT.md) for assessment, organization, protection, recovery and job history. Preview 7 introduced [Discovery](DISCOVERY.md) for Windows and Linux storage and AI tool metadata. Use **Setup → Profiles** and **Connectors** for local T3, Claude and Codex sessions. Open an extracted ChatGPT export from **Connectors**. See the [support matrix](PREVIEW27.md#connectors) before attempting a resume.
 
 ## Windows quick start for the earlier Preview 6 package
 

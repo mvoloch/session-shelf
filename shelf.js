@@ -575,6 +575,130 @@ function dailyDialog(message = "") {
       "</div>",
   );
 }
+let spaceReport;
+function spaceStart() {
+  popup(
+    "<h2>Find wasted space</h2><p>Choose a local folder that holds projects or downloads. Shelf checks file sizes, dates and local Git settings. It leaves everything in place.</p>" +
+      '<div class="dailyChoice"><label><input id="spaceCompare" type="checkbox">Compare file contents for exact copies</label><small>Optional. Reads eligible files locally, outside known projects. Checks larger files first, up to 512 files or 256 MiB. No upload.</small><label><input id="spaceDeep" type="checkbox">Scan a large folder</label><small>Raise the limit from 200,000 to 2 million files. Allow several minutes. For large scans, compare contents in a smaller folder separately.</small></div>' +
+      '<div class="dailyButtons">' +
+      btn("close", "Cancel") +
+      (spaceReport ? btn("space-results", "Last results") : "") +
+      btn("space-sample", "Try sample files") +
+      btn("space-scan", "Choose folder and scan", "", "primary") +
+      "</div>",
+  );
+}
+function spaceResults() {
+  const r = spaceReport;
+  const types = {
+    copies: [
+      "Matching files",
+      "Contents matched. Keep at least one copy and check where each file is used.",
+    ],
+    packages: [
+      "Installed packages",
+      "A dependency list and lockfile are nearby. Verify you can reinstall these packages before removing anything.",
+    ],
+    related: [
+      "Related Git projects",
+      "These folders share a Git origin. Check local edits, branches and unpublished commits before archiving.",
+    ],
+    quiet: [
+      "Quiet projects",
+      "No measured file changed in 60 days. Confirm the project is retired and test its backup first.",
+    ],
+    loose: [
+      "Possible leftovers",
+      "An old copy, temporary file or incomplete download outside a recognized project. Check its owner before removal.",
+    ],
+  };
+  const counts = Object.keys(types)
+    .map((k) => [k, r.items.filter((x) => x.kind === k).length])
+    .filter((x) => x[1]);
+  popup(
+    '<h2>Disk review</h2><p class="spacePath">' +
+      esc(r.root) +
+      "</p><p>" +
+      num(r.files) +
+      " files checked · " +
+      size(r.allocated) +
+      " measured on disk · Nothing changed</p>" +
+      '<div class="dailyChoice"><b>' +
+      (r.compare
+        ? size(r.potential) + " in extra matching copies"
+        : "File contents were not compared") +
+      "</b><small>" +
+      (r.compare
+        ? num(r.compared) +
+          " files compared. Estimate keeps the largest allocation per match. Actual savings may differ."
+        : "Turn on content comparison to estimate the size of duplicate files.") +
+      " Other groups may overlap. Their sizes are for review only.</small></div>" +
+      (r.skipped ||
+      r.errors ||
+      r.unknown ||
+      r.capped ||
+      r.limited ||
+      r.changed ||
+      r.omitted
+        ? '<p role="status">Partial coverage · ' +
+          num(r.skipped) +
+          " boundaries skipped, including protected locations · " +
+          num(r.errors + r.changed) +
+          " read errors · " +
+          num(r.unknown) +
+          " sizes unknown" +
+          (r.capped ? " · file limit reached, scan a smaller folder" : "") +
+          (r.limited ? " · comparison limit reached" : "") +
+          (r.omitted ? " · " + num(r.omitted) + " more findings omitted" : "") +
+          ".</p>"
+        : "") +
+      '<div class="dailyButtons">' +
+      btn("space-start", "Scan another folder") +
+      btn("close", "Done", "", "primary") +
+      "</div>" +
+      (counts.length
+        ? '<div class="spaceFilters">' +
+          btn("space-type", "Largest first", "all", "link") +
+          counts
+            .map(([k, n]) =>
+              btn("space-type", types[k][0] + " (" + n + ")", k, "link"),
+            )
+            .join("") +
+          "</div>"
+        : "<p>No review candidates in the files checked.</p>") +
+      r.items
+        .map(
+          (x, i) =>
+            '<details class="spaceItem" data-kind="' +
+            x.kind +
+            '" ' +
+            (i === 0 ? "open" : "") +
+            "><summary>" +
+            size(x.size) +
+            " · " +
+            types[x.kind][0] +
+            " · " +
+            esc(x.paths[0].split(/[\\/]/).pop()) +
+            "</summary><p>" +
+            types[x.kind][1] +
+            "</p>" +
+            x.paths
+              .map(
+                (p, j) =>
+                  '<div class="advice"><div class="spacePath">' +
+                  esc(p) +
+                  "</div>" +
+                  (r.sample
+                    ? ""
+                    : btn("space-show", "Show folder", i + "-" + j)) +
+                  "</div>",
+              )
+              .join("") +
+            "</details>",
+        )
+        .join(""),
+  );
+}
 function workspaceCheck() {
   const { ready, stored, total, partial } = diskFindings(care);
   const b = db.batch;
@@ -716,6 +840,11 @@ function workspaceCheck() {
     " · " +
     (db.demo ? "No chats connected" : "Loaded chats only") +
     " · Check only</small>" +
+    (!db.tour
+      ? '<div class="advice"><div><b>What is taking up space?</b><small>Check for duplicate files, related projects and old downloads.</small></div>' +
+        btn("space-start", "Find wasted space") +
+        "</div>"
+      : "") +
     dailyEntry() +
     "</section>"
   );
@@ -1959,7 +2088,7 @@ function draw() {
       : db.demo
         ? "No chats connected"
         : "Local workspace") +
-    "</b><small>Session Shelf · Preview 26</small>";
+    "</b><small>Session Shelf · Preview 27</small>";
   $("crumb").innerHTML =
     ([
       "vault",
@@ -2174,6 +2303,36 @@ function confirmAction(title, description, a, v) {
 
 async function act(a, v) {
   if (busy) return;
+  if (a === "space-start") return spaceStart();
+  if (a === "space-results") return spaceResults();
+  if (a === "space-type") {
+    let first = true;
+    modal.querySelectorAll(".spaceItem").forEach((el) => {
+      el.hidden = v !== "all" && el.dataset.kind !== v;
+      el.open = first && !el.hidden;
+      if (!el.hidden) first = false;
+    });
+    return;
+  }
+  if (a === "space-show") {
+    const [row, index] = v.split("-").map(Number);
+    return api("space-show", { row, index, ticket: spaceReport.ticket });
+  }
+  if (a === "space-sample") {
+    spaceReport = await api(a);
+    return spaceResults();
+  }
+  if (a === "space-scan") {
+    const compare = $("spaceCompare").checked,
+      deep = $("spaceDeep").checked;
+    popup(
+      '<h2>Checking your folder</h2><p role="status">Large folders may take several minutes. Your files stay in place.</p><progress aria-label="Scanning"></progress>',
+    );
+    const result = await api("space-scan", { compare, deep });
+    if (!result) return spaceStart();
+    spaceReport = result;
+    return spaceResults();
+  }
   if (a === "daily-open") {
     if (db.daily.hour != null && !db.daily.other) {
       try {
@@ -2370,7 +2529,7 @@ async function act(a, v) {
         note(
           examplesOpen
             ? "Exit examples to return to your own workspace."
-            : "Open Session Shelf 26 from Start to connect your own apps.",
+            : "Open Session Shelf 27 from Start to connect your own apps.",
         ) +
         line(
           "Discover",
@@ -2755,6 +2914,10 @@ function fail(e) {
   else toast(msg);
 }
 modal.addEventListener("change", (e) => {
+  if (e.target.id === "spaceDeep") {
+    $("spaceCompare").disabled = e.target.checked;
+    if (e.target.checked) $("spaceCompare").checked = false;
+  }
   if (e.target.id === "dailyHour") {
     const button = modal.querySelector('[data-action="daily-save"]');
     if (button)
